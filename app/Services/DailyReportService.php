@@ -27,6 +27,8 @@ class DailyReportService
         $totalPendientes = (clone $query)->whereIn('status', ['registered', 'pending'])->count();
         $totalInvalidos = (clone $query)->where('status', 'invalidated')->count();
         $totalConPremio = (clone $query)->whereNotNull('prize_id')->count();
+        $totalEco = (clone $query)->where('business_unit', 'ECO')->count();
+        $totalPos = (clone $query)->where('business_unit', '!=', 'ECO')->count();
         $totalDismac = (clone $query)->where('type', 'dismac')->count();
         $totalInformal = (clone $query)->where('type', 'informal-market')->count();
 
@@ -63,6 +65,8 @@ class DailyReportService
             'totalPendientes',
             'totalInvalidos',
             'totalConPremio',
+            'totalEco',
+            'totalPos',
             'totalDismac',
             'totalInformal',
             'porSucursal',
@@ -78,73 +82,96 @@ class DailyReportService
     {
         return [
             'ID' => $form->id,
-            'Fecha                       ' => $form->created_at ? $form->created_at->format('d/m/Y') : '',
-            'Hora                        ' => $form->created_at ? $form->created_at->format('H:i') : '',
+            'Fecha                       ' => $form->updated_at ? $form->updated_at->format('d/m/Y') : ($form->created_at ? $form->created_at->format('d/m/Y') : ''),
+            'Hora                        ' => $form->updated_at ? $form->updated_at->format('H:i') : ($form->created_at ? $form->created_at->format('H:i') : ''),
             'Cliente / Participante      ' => $form->name,
             'CI                          ' => $form->ci_number,
             'Teléfono                    ' => $form->cellphone,
             'Ciudad                      ' => $form->city,
-            'Código Mercado Informal     ' => $form->code,
-            'Voucher Asignado            ' => optional($form->assignedCode)->code ?? '',
+            'Esfera                      ' => $form->sphere_color ? "{$form->sphere_color}".($form->sphere_tier ? " ({$form->sphere_tier})" : '') : '-',
             'Premio                      ' => optional($form->prize)->name ?? 'S/P',
+            'Valor Premio (Bs.)          ' => (float) (optional($form->prize)->amount ?? 0),
             'Unidad de Negocio           ' => $form->business_unit,
-            'Tipo de Registro            ' => match ($form->type) {
-                'dismac' => 'Dismac',
-                'informal-market' => 'Mercado Informal',
-                default => $form->type ?? '',
-            },
             'Estado                      ' => match ($form->status) {
-                'delivered' => 'Entregado',
+                'delivered' => 'Entregado (POS)',
                 'invalidated' => 'Invalidado',
                 'registered' => 'Registrado',
                 'pending' => 'Pendiente',
-                'used' => 'Utilizado / Girado',
+                'used' => 'Utilizado (ECO)',
                 default => $form->status ?? '',
             },
-            'Sucursal Destino            ' => optional($form->branch)->name ?? 'No asignada',
+            'Sucursal                    ' => optional($form->branch)->name ?? 'No asignada',
+            'Ciudad Sucursal             ' => optional($form->branch)->city ?? '-',
             'Código Control Venta        ' => optional($form->sale)->control_code ?? $form->control_code ?? 'N/A',
-            'Usuario Entrega             ' => optional($form->user)->name ?? 'S/U',
+            'Asignado Por                ' => optional($form->user)->name ?? 'Automático (ECO)',
             'Observaciones               ' => $form->observations ?? '',
         ];
     }
 
     /**
-     * Generar las 3 pestañas requeridas para el Excel:
-     * 1. Registros del día anterior
-     * 2. Total a la fecha
-     * 3. Stock a la fecha
+     * Generar las 3 pestañas requeridas para el Excel diario:
+     * 1. Premios Entregados (Global)
+     * 2. Resumen por Sucursal
+     * 3. Stock por Sucursal
      */
     public function generateDailyReportSheets(?string $yesterday = null): SheetCollection
     {
         $targetDate = $yesterday ?: now()->subDay()->toDateString();
 
-        // 1. Pestaña: Registros del día anterior
-        $yesterdayForms = Form::query()
-            ->whereDate('created_at', $targetDate)
-            ->with(['prize', 'branch', 'sale', 'user', 'assignedCode'])
-            ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(fn ($form) => $this->formatFormRow($form));
+        // 1. Pestaña: Premios Entregados Global (correspondiente al día anterior $targetDate)
+        $deliveredDay = Form::query()
+            ->whereNotNull('prize_id')
+            ->whereIn('status', ['delivered', 'used'])
+            ->whereDate('updated_at', $targetDate)
+            ->with(['prize', 'branch', 'sale', 'user'])
+            ->orderBy('updated_at', 'desc')
+            ->get();
 
-        // 2. Pestaña: Total a la fecha
-        $totalForms = Form::query()
-            ->whereDate('created_at', '<=', $targetDate)
-            ->with(['prize', 'branch', 'sale', 'user', 'assignedCode'])
-            ->orderBy('created_at', 'desc')
-            ->get()
-            ->map(fn ($form) => $this->formatFormRow($form));
+        // Acumulado hasta el día anterior para métricas por sucursal
+        $deliveredGlobal = Form::query()
+            ->whereNotNull('prize_id')
+            ->whereIn('status', ['delivered', 'used'])
+            ->whereDate('updated_at', '<=', $targetDate)
+            ->with(['prize', 'branch', 'sale', 'user'])
+            ->orderBy('updated_at', 'desc')
+            ->get();
 
-        // 3. Pestaña: Stock a la fecha
-        $prizes = Prize::orderBy('name')->get();
+        $globalRows = $deliveredDay->map(fn ($form) => $this->formatFormRow($form));
+
+        // 2. Pestaña: Resumen por Sucursal (Premios entregados por sucursal)
+        $prizes = Prize::orderBy('amount', 'asc')->get();
         $branches = Branch::orderBy('city')->orderBy('name')->get();
+
+        $byBranchRows = collect();
+        foreach ($branches as $branch) {
+            $branchDelivered = $deliveredGlobal->where('branch_id', $branch->id);
+            $branchDayDelivered = $branchDelivered->filter(fn ($f) => $f->updated_at?->toDateString() === $targetDate);
+
+            $row = [
+                'Ciudad                      ' => $branch->city,
+                'Sucursal                    ' => $branch->name,
+                'Canal                       ' => $branch->channel,
+                'Entregados Día              ' => $branchDayDelivered->count(),
+                'Entregados Acumulados       ' => $branchDelivered->count(),
+                'Monto Acumulado (Bs.)       ' => (float) $branchDelivered->sum(fn ($f) => $f->prize?->amount ?? 0),
+            ];
+
+            foreach ($prizes as $prize) {
+                $row[$prize->name.' (Entreg.)'] = $branchDelivered->where('prize_id', $prize->id)->count();
+            }
+
+            $byBranchRows->push($row);
+        }
+
+        // 3. Pestaña: Stock por Sucursal
         $stockMap = PrizeBranch::all()
             ->mapWithKeys(fn ($item) => ["{$item->prize_id}.{$item->branch_id}" => $item->stock]);
 
         $matrixData = collect();
         foreach ($branches as $branch) {
             $row = [
-                'Sucursal                    ' => $branch->name,
                 'Ciudad                      ' => $branch->city,
+                'Sucursal                    ' => $branch->name,
                 'Canal                       ' => $branch->channel,
             ];
             $totalStock = 0;
@@ -158,9 +185,9 @@ class DailyReportService
         }
 
         return new SheetCollection([
-            'Día Anterior' => $yesterdayForms,
-            'Total a la Fecha' => $totalForms,
-            'Stock a la Fecha' => $matrixData,
+            'Premios Entregados Global' => $globalRows,
+            'Entregados por Sucursal' => $byBranchRows,
+            'Stock por Sucursal' => $matrixData,
         ]);
     }
 

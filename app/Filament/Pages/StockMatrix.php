@@ -55,6 +55,7 @@ class StockMatrix extends Page
                 ->label('Adicionar / Ajustar Stock')
                 ->icon('heroicon-o-plus-circle')
                 ->color('primary')
+                ->visible(fn () => auth()->user()?->isAdmin() ?? false)
                 ->slideOver()
                 ->form([
                     Select::make('prize_id')
@@ -74,52 +75,71 @@ class StockMatrix extends Page
                         ->options([
                             'addition' => 'Adición (Aumentar Stock)',
                             'subtraction' => 'Sustracción (Disminuir Stock)',
+                            'zero' => 'Paralizar Stock (Dejar en 0)',
                         ])
                         ->default('addition')
+                        ->live()
                         ->required(),
                     TextInput::make('quantity')
                         ->label('Cantidad')
                         ->numeric()
                         ->minValue(1)
                         ->default(1)
-                        ->required(),
+                        ->visible(fn (\Filament\Forms\Get $get) => $get('type') !== 'zero')
+                        ->required(fn (\Filament\Forms\Get $get) => $get('type') !== 'zero'),
                     Textarea::make('description')
                         ->label('Motivo / Observación')
-                        ->placeholder('Ej: Ingreso de nuevo lote promocional')
+                        ->placeholder('Ej: Ingreso de nuevo lote promocional / Paralización temporal')
                         ->required(),
                 ])
                 ->action(function (array $data) {
-                    $qty = (int) $data['quantity'];
-                    if ($data['type'] === 'subtraction') {
-                        $currentStock = (int) (PrizeBranch::where('prize_id', $data['prize_id'])
-                            ->where('branch_id', $data['branch_id'])
-                            ->value('stock') ?? 0);
+                    $qty = (int) ($data['quantity'] ?? 0);
 
-                        if ($currentStock < $qty) {
-                            Notification::make()
-                                ->title('Stock Insuficiente')
-                                ->body("La sucursal solo tiene {$currentStock} unidad(es) disponibles para restar.")
-                                ->danger()
-                                ->send();
+                    try {
+                        DB::transaction(function () use ($data, $qty) {
+                            $type = $data['type'];
 
-                            return;
-                        }
+                            if (in_array($type, ['subtraction', 'zero'], true)) {
+                                $prizeBranch = PrizeBranch::where('prize_id', $data['prize_id'])
+                                    ->where('branch_id', $data['branch_id'])
+                                    ->lockForUpdate()
+                                    ->first();
+
+                                $currentStock = (int) ($prizeBranch?->stock ?? 0);
+
+                                if ($type === 'zero') {
+                                    if ($currentStock <= 0) {
+                                        throw new \RuntimeException('El stock de este premio en la sucursal ya está en 0.');
+                                    }
+                                    $qty = $currentStock;
+                                    $type = 'subtraction';
+                                } elseif ($currentStock < $qty) {
+                                    throw new \RuntimeException("La sucursal solo tiene {$currentStock} unidad(es) disponibles para restar.");
+                                }
+                            }
+
+                            PrizeStockHistory::create([
+                                'prize_id' => $data['prize_id'],
+                                'branch_id' => $data['branch_id'],
+                                'quantity' => $qty,
+                                'type' => $type,
+                                'user_id' => auth()->id(),
+                                'description' => $data['description'],
+                            ]);
+                        });
+
+                        Notification::make()
+                            ->title('Movimiento de Stock Registrado')
+                            ->body('El inventario ha sido actualizado correctamente.')
+                            ->success()
+                            ->send();
+                    } catch (\Throwable $e) {
+                        Notification::make()
+                            ->title('Stock Insuficiente')
+                            ->body($e->getMessage())
+                            ->danger()
+                            ->send();
                     }
-
-                    PrizeStockHistory::create([
-                        'prize_id' => $data['prize_id'],
-                        'branch_id' => $data['branch_id'],
-                        'quantity' => $qty,
-                        'type' => $data['type'],
-                        'user_id' => auth()->id(),
-                        'description' => $data['description'],
-                    ]);
-
-                    Notification::make()
-                        ->title('Movimiento de Stock Registrado')
-                        ->body('El inventario ha sido actualizado correctamente.')
-                        ->success()
-                        ->send();
                 }),
             Action::make('view_history')
                 ->label('Ver Historial de Movimientos')

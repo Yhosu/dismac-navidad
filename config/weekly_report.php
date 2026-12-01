@@ -13,14 +13,7 @@ return [
         'coranivico@gmail.com',
         'Hernan@gooncomunicacion.com',
     ],
-    'recipients_daily' => [
-        'josuandroidg7@gmail.com',
-        'hernan@gooncomunicacion.com', 
-        'christian@gooncomunicacion.com',
-        'sortega@dismac.com.bo'
-        // 'Hernan@gooncomunicacion.com',
-        
-    ],
+    'recipients_daily' => array_values(array_filter(array_map('trim', explode(',', (string) env('DAILY_REPORT_RECIPIENTS', 'josuandroidg7@gmail.com'))))),
     'recipients_canje' => [
         'josuandroidg7@gmail.com',
         'hernan@gooncomunicacion.com', 

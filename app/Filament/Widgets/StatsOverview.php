@@ -2,7 +2,9 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\ScopesDashboardToBranch;
 use App\Models\Form as FormModel;
+use App\Models\PrizeBranch;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -11,6 +13,7 @@ use Illuminate\Support\Carbon;
 class StatsOverview extends BaseWidget
 {
     use InteractsWithPageFilters;
+    use ScopesDashboardToBranch;
 
     protected static ?int $sort = 1;
 
@@ -34,87 +37,97 @@ class StatsOverview extends BaseWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $baseQuery = FormModel::whereBetween('created_at', [$start, $end]);
+        $baseQuery = static::scopeFormQueryToBranch(FormModel::whereBetween('created_at', [$start, $end]));
 
         $totalForms = (clone $baseQuery)->count();
-        $withPrize = (clone $baseQuery)->whereNotNull('prize_id')->count();
-        $scratchedCount = (clone $baseQuery)->where('is_scratched', true)->count();
-
         $deliveredCount = (clone $baseQuery)->where('status', 'delivered')->count();
         $usedCount = (clone $baseQuery)->where('status', 'used')->count();
         $deliveredOrUsed = $deliveredCount + $usedCount;
 
         $registeredCount = (clone $baseQuery)->where('status', 'registered')->count();
-        $onlyPendingCount = (clone $baseQuery)->where('status', 'pending')->count();
-        $pendingTotal = $registeredCount + $onlyPendingCount;
+        $pendingEcoCount = (clone $baseQuery)->where('status', 'registered')->where('business_unit', 'ECO')->count();
+        $pendingPosCount = (clone $baseQuery)->where('status', 'registered')->where(function ($q) {
+            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
+        })->count();
 
         $invalidatedCount = (clone $baseQuery)->where('status', 'invalidated')->count();
-        $invalidatedWithPrize = (clone $baseQuery)->where('status', 'invalidated')->whereNotNull('prize_id')->count();
-        $invalidatedWithoutPrize = (clone $baseQuery)->where('status', 'invalidated')->whereNull('prize_id')->count();
-
         $uniqueClients = (clone $baseQuery)->whereNotNull('ci_number')->distinct('ci_number')->count('ci_number');
 
-        $dismacQuery = (clone $baseQuery)->where('type', 'dismac');
-        $dismacTotal = (clone $dismacQuery)->count();
-        $dismacValid = (clone $dismacQuery)->whereIn('status', ['used', 'delivered'])->count();
-        $dismacInvalid = (clone $dismacQuery)->where('status', 'invalidated')->count();
+        $totalAmountDelivered = (float) static::scopeFormQueryToBranch(
+            FormModel::whereBetween('forms.created_at', [$start, $end])
+                ->whereIn('forms.status', ['used', 'delivered'])
+                ->whereNotNull('forms.prize_id')
+        )
+            ->join('prizes', 'forms.prize_id', '=', 'prizes.id')
+            ->sum('prizes.amount');
 
-        $informalQuery = (clone $baseQuery)->where('type', 'informal-market');
-        $informalTotal = (clone $informalQuery)->count();
-        $informalValid = (clone $informalQuery)->whereIn('status', ['used', 'delivered'])->count();
-        $informalPending = (clone $informalQuery)->whereIn('status', ['registered', 'pending'])->count();
-        $informalInvalid = (clone $informalQuery)->where('status', 'invalidated')->count();
-        $informalInvalidNoPrize = (clone $informalQuery)->where('status', 'invalidated')->whereNull('prize_id')->count();
+        $rojaCount = (clone $baseQuery)->where('sphere_color', 'Roja')->count();
+        $plateadaCount = (clone $baseQuery)->where('sphere_color', 'Plateada')->count();
+        $doradaCount = (clone $baseQuery)->where('sphere_color', 'Dorada')->count();
 
-        $withVoucher = (clone $baseQuery)->whereNotNull('voucher')->count();
+        $ecoTotal = (clone $baseQuery)->where('business_unit', 'ECO')->count();
+        $ecoValid = (clone $baseQuery)->where('business_unit', 'ECO')->whereIn('status', ['used', 'delivered'])->count();
+
+        $posTotal = (clone $baseQuery)->where(function ($q) {
+            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
+        })->count();
+        $posValid = (clone $baseQuery)->where(function ($q) {
+            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
+        })->whereIn('status', ['used', 'delivered'])->count();
+
+        $user = auth()->user();
+        $globalStock = (int) PrizeBranch::when(
+            $user && $user->isBranchAccount(),
+            fn ($q) => $q->where('branch_id', $user->branch_id)
+        )->sum('stock');
 
         return [
-            Stat::make('Total Formularios', $totalForms)
-                ->description('Registros en el periodo')
+            Stat::make('Total Participaciones', $totalForms)
+                ->description("{$uniqueClients} clientes únicos (CI)")
                 ->descriptionIcon('heroicon-m-document-text')
                 ->color('primary')
                 ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
 
-            Stat::make('Premios Asignados', $withPrize)
-                ->description("{$scratchedCount} ruletas giradas")
-                ->descriptionIcon('heroicon-m-gift')
-                ->color('success')
-                ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
-
-            Stat::make('Canjeados / Entregados', $deliveredOrUsed)
-                ->description("{$deliveredCount} entregados | {$usedCount} utilizados/girados")
+            Stat::make('Premios Entregados', $deliveredOrUsed)
+                ->description("{$deliveredCount} POS físico | {$usedCount} ECO globo")
                 ->descriptionIcon('heroicon-m-check-badge')
                 ->color('success')
                 ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
 
-            Stat::make('Pendientes de Validación', $pendingTotal)
-                ->description("{$registeredCount} reg. | {$onlyPendingCount} pend.")
+            Stat::make('Pendientes de Canje', $registeredCount)
+                ->description("{$pendingPosCount} en POS | {$pendingEcoCount} globo virtual")
                 ->descriptionIcon('heroicon-m-clock')
                 ->color('warning')
                 ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
 
-            Stat::make('Invalidados / Rechazados', $invalidatedCount)
-                ->description("{$invalidatedWithPrize} con premio | {$invalidatedWithoutPrize} sin premio")
-                ->descriptionIcon('heroicon-m-x-circle')
-                ->color('danger')
+            Stat::make('Monto Entregado', 'Bs. '.number_format($totalAmountDelivered, 0))
+                ->description('Valor acumulado canjeado')
+                ->descriptionIcon('heroicon-m-banknotes')
+                ->color('success')
                 ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
 
-            Stat::make('Clientes Únicos (CI)', $uniqueClients)
-                ->description('Participantes distintos')
-                ->descriptionIcon('heroicon-m-users')
+            Stat::make('Esferas Ganadas', $rojaCount + $plateadaCount + $doradaCount)
+                ->description("{$rojaCount} Rojas | {$plateadaCount} Plateadas | {$doradaCount} Doradas")
+                ->descriptionIcon('heroicon-m-sparkles')
                 ->color('info')
                 ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
 
-            Stat::make('Canal Dismac (Ecommerce)', "{$dismacValid} Válidos")
-                ->description("{$dismacInvalid} inv. | Total: {$dismacTotal}")
-                ->descriptionIcon('heroicon-m-shopping-bag')
+            Stat::make('Ecommerce (ECO)', "{$ecoValid} Canjeados")
+                ->description("{$pendingEcoCount} pendientes | Total: {$ecoTotal}")
+                ->descriptionIcon('heroicon-m-globe-alt')
                 ->color('primary')
                 ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
 
-            Stat::make('Mercado Informal', "{$informalValid} Válidos")
-                ->description("{$informalInvalid} inv. ({$informalInvalidNoPrize} sin premio) | {$informalPending} pend.")
+            Stat::make('Tiendas Físicas (POS)', "{$posValid} Entregados")
+                ->description("{$pendingPosCount} pendientes | Total: {$posTotal}")
                 ->descriptionIcon('heroicon-m-building-storefront')
-                ->color('gray')
+                ->color('warning')
+                ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
+
+            Stat::make('Stock Disponible / Anulados', number_format($globalStock))
+                ->description("{$invalidatedCount} formularios invalidados")
+                ->descriptionIcon('heroicon-m-archive-box')
+                ->color($invalidatedCount > 0 ? 'danger' : 'gray')
                 ->extraAttributes(['class' => 'flex flex-col items-center justify-center text-center']),
         ];
     }

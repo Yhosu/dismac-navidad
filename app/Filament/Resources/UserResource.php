@@ -8,6 +8,8 @@ use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use Filament\Tables\Columns\Layout\Panel;
+use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;
@@ -96,6 +98,19 @@ class UserResource extends Resource
                     ->label('Ciudad')
                     ->badge()
                     ->placeholder('-'),
+                Panel::make([
+                    Stack::make([
+                        Tables\Columns\TextColumn::make('email')
+                            ->label('Correo')
+                            ->icon('heroicon-m-envelope')
+                            ->formatStateUsing(fn ($state) => "Correo: {$state}")
+                            ->copyable(),
+                        Tables\Columns\TextColumn::make('branch.address')
+                            ->label('Dirección')
+                            ->icon('heroicon-m-map-pin')
+                            ->formatStateUsing(fn ($state) => 'Dirección: '.($state ?: '-')),
+                    ])->space(1),
+                ])->collapsible(),
             ])
             ->actions([
                 Tables\Actions\EditAction::make()->slideOver(),

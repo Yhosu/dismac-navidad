@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Resources\FormResource;
+use App\Filament\Widgets\Concerns\ScopesDashboardToBranch;
 use App\Models\Form as FormModel;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -24,6 +25,7 @@ class Dashboard extends BaseDashboard
     protected static ?string $navigationLabel = 'Dashboard';
 
     use HasFiltersForm;
+    use ScopesDashboardToBranch;
 
     public static function canAccess(): bool
     {
@@ -53,7 +55,7 @@ class Dashboard extends BaseDashboard
                                 $start = $get('startDate') ? Carbon::parse($get('startDate'))->startOfDay() : now()->startOfDay();
                                 $end = $get('endDate') ? Carbon::parse($get('endDate'))->endOfDay() : now()->endOfDay();
 
-                                $query = FormModel::whereBetween('created_at', [$start, $end]);
+                                $query = static::scopeFormQueryToBranch(FormModel::whereBetween('created_at', [$start, $end]));
                                 $totalForms = (clone $query)->count();
                                 $withPrize = (clone $query)->whereNotNull('prize_id')->count();
                                 $delivered = (clone $query)->whereIn('status', ['delivered', 'used'])->count();
@@ -110,8 +112,10 @@ class Dashboard extends BaseDashboard
                     $start = Carbon::parse($startDate)->startOfDay();
                     $end = Carbon::parse($endDate)->endOfDay();
 
-                    $forms = FormModel::with(['prize', 'branch', 'user'])
-                        ->whereBetween('created_at', [$start, $end])
+                    $forms = static::scopeFormQueryToBranch(
+                        FormModel::with(['prize', 'branch', 'user'])
+                            ->whereBetween('created_at', [$start, $end])
+                    )
                         ->get()
                         ->map(function ($f) {
                             return [
@@ -121,22 +125,18 @@ class Dashboard extends BaseDashboard
                                 'CI' => $f->ci_number,
                                 'Teléfono' => $f->cellphone,
                                 'Ciudad' => $f->city,
-                                'Canal / Tipo' => match ($f->type) {
-                                    'dismac' => 'Dismac',
-                                    'informal-market' => 'Mercado Informal',
-                                    default => $f->type ?? '-',
-                                },
+                                'Canal' => strtoupper((string) $f->business_unit) === 'ECO' ? 'Ecommerce (ECO)' : ($f->business_unit ?: 'POS'),
                                 'Estado' => match ($f->status) {
                                     'registered' => 'Registrado',
                                     'pending' => 'Pendiente',
-                                    'used' => 'Utilizado / Girado',
-                                    'delivered' => 'Entregado',
+                                    'used' => 'Utilizado (ECO)',
+                                    'delivered' => 'Entregado (POS)',
                                     'invalidated' => 'Invalidado',
                                     default => $f->status,
                                 },
                                 'Premio' => $f->prize?->name ?? 'Sin premio',
                                 'Sucursal' => $f->branch?->name ?? 'No asignada',
-                                'Ruleta Girada' => $f->is_scratched ? 'Sí' : 'No',
+                                'Globo Reventado' => $f->is_scratched ? 'Sí' : 'No',
                                 'URL Factura' => $f->invoice_view_url ?? '',
                                 'Comprobante Voucher' => $f->voucher_view_url ?? '',
                                 'Razón Invalidación' => $f->invalidation_reason ?? '',

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\ScopesDashboardToBranch;
 use App\Models\Form as FormModel;
 use Filament\Widgets\ChartWidget;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 class CitiesChart extends ChartWidget
 {
     use InteractsWithPageFilters;
+    use ScopesDashboardToBranch;
 
     protected static ?string $heading = 'Formularios por Ciudad';
 
@@ -35,10 +37,12 @@ class CitiesChart extends ChartWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $data = FormModel::select('city', DB::raw('count(*) as total'))
-            ->whereBetween('created_at', [$start, $end])
-            ->whereNotNull('city')
-            ->where('city', '!=', '')
+        $data = static::scopeFormQueryToBranch(
+            FormModel::select('city', DB::raw('count(*) as total'))
+                ->whereBetween('created_at', [$start, $end])
+                ->whereNotNull('city')
+                ->where('city', '!=', '')
+        )
             ->groupBy('city')
             ->orderByDesc('total')
             ->get();

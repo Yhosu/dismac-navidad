@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\ScopesDashboardToBranch;
 use App\Models\Form as FormModel;
 use Filament\Widgets\ChartWidget;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 class TopBranchesChart extends ChartWidget
 {
     use InteractsWithPageFilters;
+    use ScopesDashboardToBranch;
 
     protected static ?string $heading = 'Formularios por Sucursal';
 
@@ -35,9 +37,11 @@ class TopBranchesChart extends ChartWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $data = FormModel::join('branchs', 'forms.branch_id', '=', 'branchs.id')
-            ->whereBetween('forms.created_at', [$start, $end])
-            ->select('branchs.name', DB::raw('count(*) as total'))
+        $data = static::scopeFormQueryToBranch(
+            FormModel::join('branchs', 'forms.branch_id', '=', 'branchs.id')
+                ->whereBetween('forms.created_at', [$start, $end])
+                ->select('branchs.name', DB::raw('count(*) as total'))
+        )
             ->groupBy('branchs.name')
             ->orderByDesc('total')
             ->limit(10)

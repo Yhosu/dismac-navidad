@@ -646,6 +646,9 @@ class ParticipantService implements ParticipantServiceInteface
     public function formatFormData(Form $form): array
     {
         $data = $form->toArray();
+        $isEcommerce = strtoupper((string) $form->business_unit) === 'ECO';
+        $data['is_ecommerce'] = $isEcommerce;
+        $data['can_pop_balloon'] = $isEcommerce && $form->status === 'registered';
 
         if ($form->type === 'dismac' && $form->assignedCode) {
             $codeModel = $form->assignedCode;
@@ -695,7 +698,7 @@ class ParticipantService implements ParticipantServiceInteface
             return [
                 'success' => false,
                 'status_code' => 404,
-                'message' => 'El código de control de la factura o el código único del mercado informal no es válido para participar. Verifica que incluya un producto Whirlpool y vuelve a intentarlo.',
+                'message' => 'El código de control de la factura no es válido para participar. Verifica que tu compra cumpla con los requisitos de Dismac Navidad y vuelve a intentarlo.',
                 'errors' => ['No se encontró ningún formulario asociado al código proporcionado.'],
                 'data' => (object) [],
             ];

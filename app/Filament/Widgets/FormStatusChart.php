@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\ScopesDashboardToBranch;
 use App\Models\Form as FormModel;
 use Filament\Widgets\ChartWidget;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 class FormStatusChart extends ChartWidget
 {
     use InteractsWithPageFilters;
+    use ScopesDashboardToBranch;
 
     protected static ?string $heading = 'Formularios por Estado';
 
@@ -35,16 +37,18 @@ class FormStatusChart extends ChartWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $data = FormModel::select('status', DB::raw('count(*) as total'))
-            ->whereBetween('created_at', [$start, $end])
-            ->whereNotNull('status')
+        $data = static::scopeFormQueryToBranch(
+            FormModel::select('status', DB::raw('count(*) as total'))
+                ->whereBetween('created_at', [$start, $end])
+                ->whereNotNull('status')
+        )
             ->groupBy('status')
             ->pluck('total', 'status');
 
         $statusLabels = [
             'registered' => 'Registrado',
             'pending' => 'Pendiente',
-            'used' => 'Utilizado / Girado',
+            'used' => 'Utilizado (ECO)',
             'delivered' => 'Entregado',
             'invalidated' => 'Invalidado',
         ];

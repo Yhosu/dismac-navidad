@@ -243,4 +243,177 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertEquals($this->retailBranch->id, $branchUser->branch->id);
         $this->assertFalse($adminUser->isBranchAccount());
     }
+
+    public function test_prize_and_branch_seeder_creates_all_branches_with_100_stock_and_accounts(): void
+    {
+        $this->seed(\Database\Seeders\PrizeAndBranchSeeder::class);
+
+        // 26 retail + 1 ecommerce (+2 created in setUp = 29 total)
+        $this->assertGreaterThanOrEqual(27, Branch::count());
+        $this->assertEquals(10, Prize::count());
+
+        $laRamada = Branch::where('name', 'La Ramada – Av. Isabel la Católica')->first();
+        $this->assertNotNull($laRamada);
+        $this->assertEquals('RETAIL', $laRamada->channel);
+
+        $premio100 = Prize::where('amount', 100)->first();
+        $this->assertNotNull($premio100);
+
+        $stock = PrizeBranch::where('branch_id', $laRamada->id)
+            ->where('prize_id', $premio100->id)
+            ->value('stock');
+        $this->assertEquals(100, $stock);
+
+        $branchUser = User::where('branch_id', $laRamada->id)->first();
+        $this->assertNotNull($branchUser);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', $branchUser->password));
+    }
+
+    public function test_stock_history_addition_and_subtraction_never_duplicates(): void
+    {
+        $prize = $this->createPrizeWithStock($this->retailBranch, 'Premio 100 Bs', 100, 10);
+
+        // Subtract 3
+        PrizeStockHistory::create([
+            'prize_id' => $prize->id,
+            'branch_id' => $this->retailBranch->id,
+            'quantity' => 3,
+            'type' => 'subtraction',
+            'description' => 'Ajuste manual prueba',
+        ]);
+
+        // Add 5
+        PrizeStockHistory::create([
+            'prize_id' => $prize->id,
+            'branch_id' => $this->retailBranch->id,
+            'quantity' => 5,
+            'type' => 'addition',
+            'description' => 'Reposición manual prueba',
+        ]);
+
+        $stock = PrizeBranch::where('prize_id', $prize->id)
+            ->where('branch_id', $this->retailBranch->id)
+            ->value('stock');
+
+        // 10 - 3 + 5 = 12
+        $this->assertEquals(12, $stock);
+    }
+
+    public function test_delivered_prize_resource_scopes_by_branch_for_pos_and_shows_all_for_admin(): void
+    {
+        $otherBranch = Branch::create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Sucursal Calacoto',
+            'city' => 'La Paz',
+            'channel' => 'RETAIL',
+        ]);
+
+        $prize = $this->createPrizeWithStock($this->retailBranch, 'Premio 100 Bs', 100, 10);
+
+        Form::create([
+            'name' => 'Cliente Sucursal 1',
+            'ci_number' => '111111',
+            'status' => 'delivered',
+            'branch_id' => $this->retailBranch->id,
+            'prize_id' => $prize->id,
+        ]);
+
+        Form::create([
+            'name' => 'Cliente Sucursal 2',
+            'ci_number' => '222222',
+            'status' => 'delivered',
+            'branch_id' => $otherBranch->id,
+            'prize_id' => $prize->id,
+        ]);
+
+        $branchUser = User::create([
+            'name' => 'POS 1',
+            'email' => 'pos1@dismac.com.bo',
+            'password' => bcrypt('password'),
+            'role' => 'subadmin',
+            'branch_id' => $this->retailBranch->id,
+        ]);
+
+        $adminUser = User::create([
+            'name' => 'Admin',
+            'email' => 'admin.test@dismac.com.bo',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+        ]);
+
+        $this->actingAs($branchUser);
+        $this->assertEquals(1, \App\Filament\Resources\DeliveredPrizeResource::getEloquentQuery()->count());
+        $this->assertEquals('Cliente Sucursal 1', \App\Filament\Resources\DeliveredPrizeResource::getEloquentQuery()->first()->name);
+
+        $this->actingAs($adminUser);
+        $this->assertEquals(2, \App\Filament\Resources\DeliveredPrizeResource::getEloquentQuery()->count());
+    }
+
+    public function test_form_resource_filters_pending_forms_by_branch_city(): void
+    {
+        $cbaBranch = Branch::create([
+            'id' => (string) Str::uuid(),
+            'name' => 'AV. AYACUCHO #469',
+            'city' => 'Cochabamba',
+            'channel' => 'RETAIL',
+        ]);
+
+        $cbaUser = User::create([
+            'name' => 'POS Cochabamba',
+            'email' => 'pos.cba@dismac.com.bo',
+            'password' => bcrypt('password'),
+            'role' => 'subadmin',
+            'branch_id' => $cbaBranch->id,
+        ]);
+
+        Form::create([
+            'name' => 'Cliente Cbba',
+            'ci_number' => '111000',
+            'city' => 'Cochabamba',
+            'status' => 'registered',
+            'branch_id' => null,
+            'prize_id' => null,
+        ]);
+
+        Form::create([
+            'name' => 'Cliente SCZ',
+            'ci_number' => '222000',
+            'city' => 'Santa Cruz',
+            'status' => 'registered',
+            'branch_id' => null,
+            'prize_id' => null,
+        ]);
+
+        $this->actingAs($cbaUser);
+        $visible = \App\Filament\Resources\FormResource::getEloquentQuery()->get();
+        $this->assertCount(1, $visible);
+        $this->assertEquals('Cliente Cbba', $visible->first()->name);
+    }
+
+    public function test_daily_report_service_generates_delivered_and_stock_sheets_and_defaults_to_josu_email(): void
+    {
+        $this->assertEquals(['josuandroidg7@gmail.com'], config('weekly_report.recipients_daily'));
+
+        $prize = $this->createPrizeWithStock($this->retailBranch, 'Premio 100 Bs', 100, 10);
+        Form::create([
+            'name' => 'Ganador Reporte',
+            'ci_number' => '777888',
+            'city' => 'Santa Cruz',
+            'sphere_color' => 'Roja',
+            'sphere_tier' => 'T1',
+            'status' => 'delivered',
+            'branch_id' => $this->retailBranch->id,
+            'prize_id' => $prize->id,
+        ]);
+
+        $service = app(\App\Services\DailyReportService::class);
+        $sheets = $service->generateDailyReportSheets(now()->toDateString());
+        $sheetNames = array_keys($sheets->toArray());
+
+        $this->assertEquals([
+            'Premios Entregados Global',
+            'Entregados por Sucursal',
+            'Stock por Sucursal',
+        ], $sheetNames);
+    }
 }

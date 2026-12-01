@@ -136,11 +136,6 @@ class SaleResource extends Resource
                     ->searchable()
                     ->copyable()
                     ->fontFamily('mono'),
-                Tables\Columns\TextColumn::make('quantity_items')
-                    ->label('Items')
-                    ->icon('heroicon-m-shopping-cart')
-                    ->numeric()
-                    ->sortable(),
                 Tables\Columns\TextColumn::make('total_amount')
                     ->label('Total (Bs.)')
                     ->icon('heroicon-m-banknotes')
@@ -153,18 +148,10 @@ class SaleResource extends Resource
                     ->badge()
                     ->color('primary')
                     ->sortable(),
-                Tables\Columns\TextColumn::make('sale_type')
-                    ->label('Tipo Venta')
-                    ->icon('heroicon-m-credit-card')
-                    ->badge()
-                    ->sortable(),
                 Tables\Columns\TextColumn::make('business_unit')
                     ->label('Canal')
                     ->icon('heroicon-m-building-storefront')
                     ->badge(),
-                Tables\Columns\IconColumn::make('active')
-                    ->label('Válido')
-                    ->boolean(),
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Fecha Registro')
                     ->icon('heroicon-m-calendar')
@@ -172,6 +159,18 @@ class SaleResource extends Resource
                     ->sortable(),
                 Tables\Columns\Layout\Panel::make([
                     Tables\Columns\Layout\Stack::make([
+                        Tables\Columns\TextColumn::make('quantity_items')
+                            ->label('Items')
+                            ->icon('heroicon-m-shopping-cart')
+                            ->formatStateUsing(fn ($state) => "Items: {$state}"),
+                        Tables\Columns\TextColumn::make('sale_type')
+                            ->label('Tipo Venta')
+                            ->icon('heroicon-m-credit-card')
+                            ->formatStateUsing(fn ($state) => "Tipo Venta: {$state}"),
+                        Tables\Columns\TextColumn::make('active')
+                            ->label('Válido')
+                            ->icon('heroicon-m-check-circle')
+                            ->formatStateUsing(fn ($state) => 'Válido: '.($state ? 'Sí' : 'No')),
                         Tables\Columns\TextColumn::make('invoice_number')
                             ->label('Factura N°')
                             ->icon('heroicon-m-receipt-percent')

@@ -117,7 +117,7 @@ class FormResource extends Resource
                     ->options([
                         'registered' => 'Registrado',
                         'pending' => 'Pendiente',
-                        'used' => 'Utilizado / Girado',
+                        'used' => 'Utilizado (ECO)',
                         'invalidated' => 'Invalidado',
                         'delivered' => 'Entregado',
                     ])
@@ -188,65 +188,11 @@ class FormResource extends Resource
                     ->icon('heroicon-m-identification')
                     ->searchable()
                     ->formatStateUsing(fn ($state) => $state ? "CI: {$state}" : '-'),
-                Tables\Columns\TextColumn::make('cellphone')
-                    ->label('Celular')
-                    ->icon('heroicon-m-phone')
-                    ->searchable()
-                    ->copyable()
-                    ->formatStateUsing(fn ($state) => $state ? "Cel: {$state}" : '-'),
                 Tables\Columns\TextColumn::make('city')
                     ->label('Ciudad')
                     ->icon('heroicon-m-map-pin')
                     ->searchable()
                     ->formatStateUsing(fn ($state) => $state ? "Ciudad: {$state}" : '-'),
-                Tables\Columns\TextColumn::make('code')
-                    ->label('Código')
-                    ->icon('heroicon-m-ticket')
-                    ->searchable()
-                    ->sortable()
-                    ->copyable()
-                    ->fontFamily('mono')
-                    ->weight('bold')
-                    ->formatStateUsing(function ($state, FormModel $record) {
-                        if ($record->type === 'dismac' && ! $state && $record->assignedCode) {
-                            return "Cupón: {$record->assignedCode->code}";
-                        }
-                        return $state ? "Cód: {$state}" : '-';
-                    })
-                    ->color(function (FormModel $record) {
-                        if (($record->type === 'informal-market' || $record->business_unit === 'informal-market') && $record->status === 'pending') {
-                            return 'success';
-                        }
-                        return null;
-                    })
-                    ->description(function (FormModel $record) {
-                        if ($record->type === 'dismac' && $record->code && $record->assignedCode) {
-                            return "Cupón Dismac: {$record->assignedCode->code}";
-                        }
-                        if (($record->type === 'informal-market' || $record->business_unit === 'informal-market') && $record->status === 'pending' && $record->code) {
-                            $waUrl = static::getValidateWhatsAppUrl($record);
-                            return new HtmlString("<a href='{$waUrl}' target='_blank' rel='noopener noreferrer' onclick='event.stopPropagation();' class='inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700/60 px-1.5 py-0.5 rounded shadow-sm transition'>📲 Enviar por WhatsApp para girar ruleta</a>");
-                        }
-                        return null;
-                    })
-                    ->tooltip(function (FormModel $record) {
-                        if (($record->type === 'informal-market' || $record->business_unit === 'informal-market') && $record->status === 'pending' && $record->code) {
-                            return 'Código pendiente: Enviar por WhatsApp al cliente para que ingrese y pueda girar la ruleta.';
-                        }
-                        return null;
-                    })
-                    ->copyMessage(fn (FormModel $record) => (($record->type === 'informal-market' || $record->business_unit === 'informal-market') && $record->status === 'pending') ? '¡Código copiado! Listo para enviar por WhatsApp al cliente' : 'Código copiado'),
-                Tables\Columns\TextColumn::make('assignedCode.code')
-                    ->label('Cupón Dismac')
-                    ->icon('heroicon-m-ticket')
-                    ->searchable()
-                    ->sortable()
-                    ->copyable()
-                    ->fontFamily('mono')
-                    ->weight('bold')
-                    ->color('primary')
-                    ->placeholder('-')
-                    ->formatStateUsing(fn ($state) => $state ? "Cupón: {$state}" : '-'),
                 Tables\Columns\TextColumn::make('control_code')
                     ->label('Cód. Control')
                     ->icon('heroicon-m-qr-code')
@@ -275,7 +221,7 @@ class FormResource extends Resource
                 Tables\Columns\TextColumn::make('prize.name')
                     ->label('Premio')
                     ->icon('heroicon-m-gift')
-                    ->placeholder('Sin girar')
+                    ->placeholder('Sin asignar')
                     ->badge()
                     ->color(fn ($state) => $state ? 'success' : 'gray'),
                 Tables\Columns\TextColumn::make('status')
@@ -284,7 +230,7 @@ class FormResource extends Resource
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'registered' => 'Registrado',
                         'pending' => 'Pendiente',
-                        'used' => 'Utilizado / Girado',
+                        'used' => 'Utilizado (ECO)',
                         'invalidated' => 'Invalidado',
                         'delivered' => 'Entregado',
                         default => ucfirst($state),
@@ -298,28 +244,26 @@ class FormResource extends Resource
                         default => 'gray',
                     })
                     ->sortable(),
-                Tables\Columns\TextColumn::make('type')
-                    ->label('Tipo')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state): string => match ($state) {
-                        'dismac' => 'Dismac',
-                        'informal-market' => 'Mercado Informal',
-                        default => $state ? ucfirst($state) : '-',
-                    })
-                    ->color(fn (?string $state): string => match ($state) {
-                        'dismac' => 'primary',
-                        'informal-market' => 'warning',
-                        default => 'gray',
-                    })
-                    ->sortable(),
-                Tables\Columns\TextColumn::make('created_at')
-                    ->label('Fecha')
-                    ->icon('heroicon-m-calendar')
-                    ->formatStateUsing(fn ($state) => $state ? 'Fecha: '.\Illuminate\Support\Carbon::parse($state)->format('d/m/Y H:i') : '-')
-                    ->sortable(),
 
                 Panel::make([
                     Stack::make([
+                        Tables\Columns\TextColumn::make('cellphone')
+                            ->label('Celular')
+                            ->icon('heroicon-m-phone')
+                            ->searchable()
+                            ->copyable()
+                            ->formatStateUsing(fn ($state) => $state ? "Cel: {$state}" : 'Cel: -'),
+                        Tables\Columns\TextColumn::make('created_at')
+                            ->label('Fecha')
+                            ->icon('heroicon-m-calendar')
+                            ->formatStateUsing(fn ($state) => $state ? 'Fecha: '.\Illuminate\Support\Carbon::parse($state)->format('d/m/Y H:i') : '-')
+                            ->sortable(),
+                        Tables\Columns\TextColumn::make('code')
+                            ->label('Código')
+                            ->icon('heroicon-m-ticket')
+                            ->searchable()
+                            ->copyable()
+                            ->formatStateUsing(fn ($state) => $state ? "Código: {$state}" : 'Código: -'),
                         Tables\Columns\TextColumn::make('branch.name')
                             ->label('Sucursal')
                             ->icon('heroicon-m-map')
@@ -395,7 +339,7 @@ class FormResource extends Resource
                     ->options([
                         'registered' => 'Registrado',
                         'pending' => 'Pendiente',
-                        'used' => 'Utilizado / Girado',
+                        'used' => 'Utilizado (ECO)',
                         'invalidated' => 'Invalidado',
                         'delivered' => 'Entregado',
                     ]),
@@ -643,6 +587,20 @@ class FormResource extends Resource
                             ->success()
                             ->send();
                     }),
+                Tables\Actions\Action::make('ver_factura')
+                    ->label('Ver Factura')
+                    ->icon('heroicon-o-document-magnifying-glass')
+                    ->color('info')
+                    ->slideOver()
+                    ->modalHeading(fn (?FormModel $record) => 'Factura: '.($record?->name ?? '').' ('.($record?->control_code ?? '-').')')
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->visible(fn (?FormModel $record) => filled($record?->invoice_view_url))
+                    ->form(fn (FormModel $record) => [
+                        Placeholder::make('invoice_preview_modal')
+                            ->label('')
+                            ->content(static::renderInvoicePreviewHtml($record->invoice_view_url)),
+                    ]),
                 Tables\Actions\Action::make('asignar_premio_pos')
                     ->label('Asignar Premio (POS)')
                     ->icon('heroicon-o-gift')
@@ -668,6 +626,9 @@ class FormResource extends Resource
                                         <p style='margin: 0; color: #374151;'><b>🏪 Canal:</b> ".($record->business_unit ?: '-')."</p>
                                     </div>
                                 ")),
+                            Placeholder::make('invoice_preview')
+                                ->label('Previsualización de Factura')
+                                ->content(static::renderInvoicePreviewHtml($record->invoice_view_url)),
                             Select::make('branch_id')
                                 ->label('Sucursal / Punto de Canje')
                                 ->options(Branch::orderBy('name')->get()->mapWithKeys(fn ($b) => [$b->id => "{$b->name} ({$b->channel}) - {$b->city}"]))
@@ -726,6 +687,56 @@ class FormResource extends Resource
 
                         try {
                             DB::transaction(function () use ($record, $branchId, $prizeId, $data) {
+                                $freshRecord = FormModel::with(['branch', 'prize'])->where('id', $record->id)->lockForUpdate()->first();
+                                if (! $freshRecord) {
+                                    throw new \RuntimeException('Formulario no encontrado.');
+                                }
+
+                                if ($freshRecord->status !== 'registered' || ! empty($freshRecord->prize_id)) {
+                                    $branchInfo = $freshRecord->branch ? " en {$freshRecord->branch->name}" : '';
+                                    $prizeInfo = $freshRecord->prize ? " ({$freshRecord->prize->name})" : '';
+                                    throw new \RuntimeException("Esta factura ya tiene un premio asignado{$branchInfo}{$prizeInfo}. No puede participar 2 veces.");
+                                }
+
+                                $duplicateRedemption = FormModel::query()
+                                    ->where('id', '!=', $freshRecord->id)
+                                    ->where(function (Builder $q) use ($freshRecord) {
+                                        if (! empty($freshRecord->control_code)) {
+                                            $q->where('control_code', $freshRecord->control_code);
+                                        }
+                                        if (! empty($freshRecord->sale_id)) {
+                                            $q->orWhere('sale_id', $freshRecord->sale_id);
+                                        }
+                                    })
+                                    ->where(function (Builder $q) {
+                                        $q->whereNotNull('prize_id')
+                                            ->orWhereIn('status', ['delivered', 'used']);
+                                    })
+                                    ->lockForUpdate()
+                                    ->first();
+
+                                if ($duplicateRedemption) {
+                                    throw new \RuntimeException("Esta factura ya tiene un premio asignado (Cód. Control: {$freshRecord->control_code}). No puede participar 2 veces.");
+                                }
+
+                                $user = auth()->user();
+                                if ($user && $user->isBranchAccount()) {
+                                    $user->loadMissing('branch');
+                                    $allowedCities = array_map('mb_strtolower', static::cityAliasesFor($user->branch?->city));
+                                    $formCity = mb_strtolower(trim((string) ($freshRecord->city ?: $freshRecord->sale?->city_agency)));
+                                    if ($formCity !== '' && ! in_array($formCity, $allowedCities, true)) {
+                                        throw new \RuntimeException("Esta compra fue realizada en {$freshRecord->city} y solo puede canjearse en sucursales de esa ciudad.");
+                                    }
+                                }
+
+                                $alreadySubtracted = PrizeStockHistory::where('form_id', $freshRecord->id)
+                                    ->where('type', 'subtraction')
+                                    ->exists();
+
+                                if ($alreadySubtracted) {
+                                    throw new \RuntimeException('Ya se registró un descuento de stock para esta factura. No puede participar 2 veces.');
+                                }
+
                                 $prizeBranch = PrizeBranch::where('branch_id', $branchId)
                                     ->where('prize_id', $prizeId)
                                     ->lockForUpdate()
@@ -740,19 +751,19 @@ class FormResource extends Resource
                                     'branch_id' => $branchId,
                                     'quantity' => -1,
                                     'type' => 'subtraction',
-                                    'form_id' => $record->id,
+                                    'form_id' => $freshRecord->id,
                                     'user_id' => auth()->id(),
-                                    'description' => "Entrega física POS para {$record->name}",
+                                    'description' => "Entrega física POS para {$freshRecord->name}",
                                 ]);
 
-                                $record->update([
+                                $freshRecord->update([
                                     'branch_id' => $branchId,
                                     'prize_id' => $prizeId,
                                     'user_id' => auth()->id(),
                                     'status' => 'delivered',
                                     'observations' => ! empty($data['observations'])
-                                        ? ($record->observations ? $record->observations."\n".$data['observations'] : $data['observations'])
-                                        : $record->observations,
+                                        ? ($freshRecord->observations ? $freshRecord->observations."\n".$data['observations'] : $data['observations'])
+                                        : $freshRecord->observations,
                                 ]);
                             });
 
@@ -823,7 +834,7 @@ class FormResource extends Resource
                     ->color('danger')
                     ->slideOver()
                     ->modalHeading('Anulación de Formulario / Premio')
-                    ->modalDescription('Importante: Si este formulario ya giró la ruleta y tenía un premio asignado, el sistema devolverá automáticamente +1 al stock de ese premio. No es necesario agregarlo manualmente en la Matriz de Stock.')
+                    ->modalDescription('Importante: Si este formulario ya tenía un premio asignado, el sistema devolverá automáticamente +1 al stock de ese premio. No es necesario agregarlo manualmente en la Matriz de Stock.')
                     ->visible(fn (?FormModel $record) => $record && in_array($record->status, ['registered', 'used', 'pending']))
                     ->form([
                         Textarea::make('invalidation_reason')
@@ -859,8 +870,12 @@ class FormResource extends Resource
                                 'user_id' => auth()->id(),
                             ]);
 
-                            // Si tenía premio, sucursal, el estado previo era 'used' (consumió stock) y no se ha repuesto antes:
-                            if ($freshRecord->prize_id && $freshRecord->branch_id && $previousStatus === 'used' && ! $alreadyRestored) {
+                            $wasSubtracted = PrizeStockHistory::where('form_id', $freshRecord->id)
+                                ->where('type', 'subtraction')
+                                ->exists();
+
+                            // Si tenía premio, sucursal, consumió stock y no se ha repuesto antes:
+                            if ($freshRecord->prize_id && $freshRecord->branch_id && ($previousStatus === 'used' || $wasSubtracted) && ! $alreadyRestored) {
                                 PrizeStockHistory::create([
                                     'prize_id' => $freshRecord->prize_id,
                                     'branch_id' => $freshRecord->branch_id,
@@ -921,7 +936,7 @@ class FormResource extends Resource
                             'Estado' => match ($item->status) {
                                 'registered' => 'Registrado',
                                 'pending' => 'Pendiente',
-                                'used' => 'Utilizado / Girado',
+                                'used' => 'Utilizado (ECO)',
                                 'delivered' => 'Entregado',
                                 'invalidated' => 'Invalidado',
                                 default => $item->status ?? '',
@@ -963,10 +978,18 @@ class FormResource extends Resource
 
         $user = auth()->user();
         if ($user && $user->isBranchAccount()) {
-            $query->where(function (Builder $q) use ($user) {
-                $q->whereNull('branch_id')
-                    ->orWhere('branch_id', $user->branch_id);
-            });
+            $user->loadMissing('branch');
+            $cityAliases = static::cityAliasesFor($user->branch?->city);
+
+            $query->where('status', 'registered')
+                ->whereNull('branch_id');
+
+            if (! empty($cityAliases)) {
+                $query->where(function (Builder $q) use ($cityAliases) {
+                    $q->whereIn('city', $cityAliases)
+                        ->orWhereHas('sale', fn (Builder $sq) => $sq->whereIn('city_agency', $cityAliases));
+                });
+            }
         }
 
         return $query;
@@ -990,6 +1013,46 @@ class FormResource extends Resource
     protected static function isSpecialUser(): bool
     {
         return auth()->user()?->isAdmin() ?? false;
+    }
+
+    public static function cityAliasesFor(?string $city): array
+    {
+        $normalized = mb_strtolower(trim((string) $city));
+
+        return match ($normalized) {
+            'santa cruz', 'santa cruz de la sierra', 'scz' => ['Santa Cruz', 'Santa Cruz de la Sierra', 'SCZ'],
+            'cochabamba', 'cba' => ['Cochabamba', 'CBA'],
+            'la paz', 'lpz' => ['La Paz', 'LPZ'],
+            'el alto' => ['El Alto'],
+            'montero' => ['Montero'],
+            'chuquisaca', 'sucre' => ['Chuquisaca', 'Sucre'],
+            'tarija' => ['Tarija'],
+            default => $city ? [$city] : [],
+        };
+    }
+
+    public static function renderInvoicePreviewHtml(?string $url): HtmlString
+    {
+        if (empty($url)) {
+            return new HtmlString("<div style='padding: 0.75rem; border-radius: 8px; background: rgba(255,255,255,0.04); color: #9ca3af; font-size: 0.85rem;'>Sin factura adjunta.</div>");
+        }
+
+        $safeUrl = e($url);
+        $path = parse_url($url, PHP_URL_PATH) ?? '';
+        $isImage = (bool) preg_match('/\.(jpg|jpeg|png|webp|gif)$/i', $path);
+
+        $preview = $isImage
+            ? "<img src='{$safeUrl}' alt='Factura' style='max-width: 100%; max-height: 360px; border-radius: 8px; border: 1px solid #374151; object-fit: contain; margin-bottom: 8px;' />"
+            : "<iframe src='{$safeUrl}' style='width: 100%; height: 360px; border-radius: 8px; border: 1px solid #374151; background: #fff; margin-bottom: 8px;'></iframe>";
+
+        return new HtmlString("
+            <div>
+                {$preview}
+                <a href='{$safeUrl}' target='_blank' rel='noopener noreferrer' style='display: inline-flex; align-items: center; gap: 6px; color: #60a5fa; font-weight: 600; font-size: 0.85rem; text-decoration: underline;'>
+                    🔍 Abrir factura en nueva pestaña
+                </a>
+            </div>
+        ");
     }
 
     public static function formatWhatsAppUrl(?string $phone, string $text): string

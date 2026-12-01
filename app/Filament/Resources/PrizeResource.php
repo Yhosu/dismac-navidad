@@ -8,6 +8,8 @@ use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use Filament\Tables\Columns\Layout\Panel;
+use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 
@@ -68,11 +70,19 @@ class PrizeResource extends Resource
                     ->sortable(),
                 Tables\Columns\ToggleColumn::make('active')
                     ->label('Activo'),
-                Tables\Columns\TextColumn::make('created_at')
-                    ->label('Creado el')
-                    ->dateTime()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                Panel::make([
+                    Stack::make([
+                        Tables\Columns\TextColumn::make('description')
+                            ->label('Descripción')
+                            ->icon('heroicon-m-information-circle')
+                            ->formatStateUsing(fn ($state) => 'Descripción: '.($state ?: '-')),
+                        Tables\Columns\TextColumn::make('created_at')
+                            ->label('Creado el')
+                            ->icon('heroicon-m-calendar')
+                            ->formatStateUsing(fn ($state) => $state ? 'Creado el: '.\Illuminate\Support\Carbon::parse($state)->format('d/m/Y H:i') : '-')
+                            ->sortable(),
+                    ])->space(1),
+                ])->collapsible(),
             ])
             ->filters([
                 //

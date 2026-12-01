@@ -45,15 +45,6 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        User::updateOrCreate(
-            ['email' => 'consul@dismac.com.bo'],
-            [
-                'name' => 'Subadmin Consul',
-                'password' => Hash::make('1q2w3e4r'),
-                'role' => 'subadmin',
-            ]
-        );
-
         SeederFunc::loadData();
         $this->call(PrizeAndBranchSeeder::class);
         $this->call(CodeSeeder::class);

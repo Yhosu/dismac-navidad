@@ -2,17 +2,18 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\ScopesDashboardToBranch;
 use App\Models\Form as FormModel;
 use Filament\Widgets\ChartWidget;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 class FormTypeChart extends ChartWidget
 {
     use InteractsWithPageFilters;
+    use ScopesDashboardToBranch;
 
-    protected static ?string $heading = 'Formularios por Canal y Validez';
+    protected static ?string $heading = 'Participaciones por Canal (Ecommerce vs POS)';
 
     protected static ?int $sort = 3;
 
@@ -35,29 +36,35 @@ class FormTypeChart extends ChartWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $base = FormModel::whereBetween('created_at', [$start, $end]);
+        $base = static::scopeFormQueryToBranch(FormModel::whereBetween('created_at', [$start, $end]));
 
-        $dismacValid = (clone $base)->where('type', 'dismac')->whereIn('status', ['used', 'delivered'])->count();
-        $dismacInvalid = (clone $base)->where('type', 'dismac')->where('status', 'invalidated')->count();
+        $ecoValid = (clone $base)->where('business_unit', 'ECO')->whereIn('status', ['used', 'delivered'])->count();
+        $ecoPending = (clone $base)->where('business_unit', 'ECO')->where('status', 'registered')->count();
 
-        $informalValid = (clone $base)->where('type', 'informal-market')->whereIn('status', ['used', 'delivered'])->count();
-        $informalPending = (clone $base)->where('type', 'informal-market')->whereIn('status', ['registered', 'pending'])->count();
-        $informalInvalid = (clone $base)->where('type', 'informal-market')->where('status', 'invalidated')->count();
+        $posValid = (clone $base)->where(function ($q) {
+            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
+        })->whereIn('status', ['used', 'delivered'])->count();
+        $posPending = (clone $base)->where(function ($q) {
+            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
+        })->where('status', 'registered')->count();
+
+        $invalidated = (clone $base)->where('status', 'invalidated')->count();
 
         $items = [
-            'Dismac (Válidos)' => [$dismacValid, '#E22319'],
-            'Dismac (Invalidados)' => [$dismacInvalid, '#f87171'],
-            'Informal (Válidos)' => [$informalValid, '#2563eb'],
-            'Informal (Pendientes)' => [$informalPending, '#f59e0b'],
-            'Informal (Invalidados)' => [$informalInvalid, '#64748b'],
+            'Ecommerce (Canjeados)' => [$ecoValid, '#10b981'],
+            'Ecommerce (Pendientes)' => [$ecoPending, '#3b82f6'],
+            'Tiendas POS (Entregados)' => [$posValid, '#E22319'],
+            'Tiendas POS (Pendientes)' => [$posPending, '#f59e0b'],
+            'Invalidados' => [$invalidated, '#64748b'],
         ];
 
+        $total = $ecoValid + $ecoPending + $posValid + $posPending + $invalidated;
         $labels = [];
         $values = [];
         $bgColors = [];
 
         foreach ($items as $label => [$val, $color]) {
-            if ($val > 0 || ($dismacValid + $dismacInvalid + $informalValid + $informalPending + $informalInvalid) === 0) {
+            if ($val > 0 || $total === 0) {
                 $labels[] = $label;
                 $values[] = $val;
                 $bgColors[] = $color;

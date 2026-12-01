@@ -44,7 +44,7 @@
                             <div
                                 style="background-color: #f8fafc; border-left: 4px solid #2563eb; padding: 15px 20px; border-radius: 0 8px 8px 0; margin-bottom: 30px;">
                                 <p style="margin: 0; color: #4b5563; font-size: 14px;">
-                                    <strong>📅 Fecha:</strong> {{ \Carbon\Carbon::parse($dateStart)->format('d/m/Y') }}
+                                    <strong>📅 Fecha del Reporte (Día Anterior):</strong> {{ \Carbon\Carbon::parse($dateStart)->locale('es')->translatedFormat('l d/m/Y') }}
                                 </p>
                             </div>
 
@@ -77,7 +77,7 @@
                                             style="background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 8px; padding: 14px 6px;">
                                             <p
                                                 style="margin: 0; color: #6d28d9; font-size: 11px; text-transform: uppercase; font-weight: 700;">
-                                                Utilizados / Girados</p>
+                                                Utilizados (ECO)</p>
                                             <p
                                                 style="margin: 6px 0 0 0; color: #5b21b6; font-size: 22px; font-weight: 800;">
                                                 {{ number_format($totalUtilizados) }}</p>
@@ -130,8 +130,8 @@
                                 </tr>
                                 <tr>
                                     <td align="left" style="font-size: 13px; color: #4b5563; padding: 4px 0;">
-                                        🏬 <strong>Canal Dismac:</strong> <span style="color: #2563eb; font-weight: 700;">{{ number_format($totalDismac) }}</span> | 
-                                        🏪 <strong>Mercado Informal:</strong> <span style="color: #7c3aed; font-weight: 700;">{{ number_format($totalInformal) }}</span>
+                                        🌐 <strong>Ecommerce (ECO):</strong> <span style="color: #2563eb; font-weight: 700;">{{ number_format($totalEco ?? 0) }}</span> | 
+                                        🏪 <strong>Tiendas Físicas (POS):</strong> <span style="color: #7c3aed; font-weight: 700;">{{ number_format($totalPos ?? 0) }}</span>
                                     </td>
                                 </tr>
                             </table>
@@ -214,7 +214,7 @@
                                 style="background-color: #eff6ff; border-radius: 8px; padding: 20px; text-align: center; margin-top: 30px;">
                                 <p style="margin: 0; color: #1e40af; font-size: 14px; line-height: 20px;">
                                     <strong>📎 Archivo Adjunto:</strong><br>
-                                    Se adjunta el archivo Excel con 3 pestañas: Registros del día anterior, Total a la fecha y Stock a la fecha.
+                                    Se adjunta el archivo Excel con 3 pestañas: <b>Premios Entregados Global</b> (del día {{ \Carbon\Carbon::parse($dateStart)->format('d/m/Y') }}), <b>Entregados por Sucursal</b> y <b>Stock por Sucursal</b>.
                                 </p>
                             </div>
 

@@ -8,6 +8,8 @@ use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use Filament\Tables\Columns\Layout\Panel;
+use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 
@@ -71,6 +73,7 @@ class BranchResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->defaultGroup('city')
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Nombre')
@@ -82,7 +85,20 @@ class BranchResource extends Resource
                     ->sortable(),
                 Tables\Columns\TextColumn::make('channel')
                     ->label('Canal')
+                    ->badge()
                     ->sortable(),
+                Panel::make([
+                    Stack::make([
+                        Tables\Columns\TextColumn::make('address')
+                            ->label('Dirección')
+                            ->icon('heroicon-m-map-pin')
+                            ->formatStateUsing(fn ($state) => 'Dirección: '.($state ?: '-')),
+                        Tables\Columns\TextColumn::make('schedule')
+                            ->label('Horario')
+                            ->icon('heroicon-m-clock')
+                            ->formatStateUsing(fn ($state) => 'Horario: '.($state ?: '-')),
+                    ])->space(1),
+                ])->collapsible(),
             ])
             ->filters([
                 //
