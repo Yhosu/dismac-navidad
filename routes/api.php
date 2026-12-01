@@ -22,6 +22,8 @@ Route::get('/get-winners/{price_id}', [AppController::class, 'getWinnersByPrice'
 // Endpoints públicos para validación, ruleta y formulario de mercado informal (con Rate Limit por IP)
 Route::middleware([\App\Http\Middleware\RateLimitByIp::class.':60,1'])->group(function () {
     Route::get('/check-code/{code}', [AppController::class, 'checkCode']);
+    Route::get('/branches', [AppController::class, 'getBranches']);
+    Route::post('/select-pickup-branch', [AppController::class, 'selectPickupBranch'])->middleware(\App\Http\Middleware\RateLimitByIp::class.':30,1');
     Route::post('/mark-as-used', [AppController::class, 'markAsUsed'])->middleware(\App\Http\Middleware\RateLimitByIp::class.':30,1');
     Route::post('/informal-market-form', [AppController::class, 'informalMarketForm'])->middleware(\App\Http\Middleware\RateLimitByIp::class.':15,1');
 });

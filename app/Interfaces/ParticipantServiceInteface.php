@@ -19,6 +19,10 @@ interface ParticipantServiceInteface
     public function markFormAsUsed(string $formId, ?string $controlCode = null): array;
 
     public function registerInformalMarketForm(array $data): Form;
+
+    public function getBranches(?string $city = null): array;
+
+    public function selectPickupBranch(string $formId, string $branchId, ?string $controlCode = null): array;
 }
 
 

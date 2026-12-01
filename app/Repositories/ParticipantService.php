@@ -649,6 +649,10 @@ class ParticipantService implements ParticipantServiceInteface
         $isEcommerce = strtoupper((string) $form->business_unit) === 'ECO';
         $data['is_ecommerce'] = $isEcommerce;
         $data['can_pop_balloon'] = $isEcommerce && $form->status === 'registered';
+        $data['needs_pickup_branch'] = $isEcommerce
+            && $form->status === 'used'
+            && ! empty($form->prize_id)
+            && empty($form->pickup_branch_id);
 
         if ($form->type === 'dismac' && $form->assignedCode) {
             $codeModel = $form->assignedCode;
@@ -709,12 +713,12 @@ class ParticipantService implements ParticipantServiceInteface
         $controlCode = $matchedForms->first(fn ($f) => ! empty($f->control_code))?->control_code;
 
         if (! empty($controlCode)) {
-            $allForms = Form::with(['prize', 'branch', 'sale', 'assignedCode'])
+            $allForms = Form::with(['prize', 'branch', 'pickupBranch', 'sale', 'assignedCode'])
                 ->where('control_code', $controlCode)
                 ->orderBy('created_at', 'asc')
                 ->get();
         } else {
-            $allForms = Form::with(['prize', 'branch', 'sale', 'assignedCode'])
+            $allForms = Form::with(['prize', 'branch', 'pickupBranch', 'sale', 'assignedCode'])
                 ->where('code', $code)
                 ->orderBy('created_at', 'asc')
                 ->get();
@@ -844,7 +848,7 @@ class ParticipantService implements ParticipantServiceInteface
 
             DB::commit();
 
-            $freshForm = $form->fresh(['prize', 'branch', 'sale', 'assignedCode', 'sale_item']);
+            $freshForm = $form->fresh(['prize', 'branch', 'pickupBranch', 'sale', 'assignedCode', 'sale_item']);
 
             // Enviar alerta por correo secuencialmente en tiempo real
             try {
@@ -1015,6 +1019,122 @@ class ParticipantService implements ParticipantServiceInteface
     public function getPrices()
     {
         return Prize::where('active', 1)->get();
+    }
+
+    /**
+     * Lista las sucursales físicas (RETAIL) cacheadas, con filtro opcional por ciudad.
+     */
+    public function getBranches(?string $city = null): array
+    {
+        $branches = Cache::store($this->getCacheStore())->remember('api_retail_branches', 3600, function () {
+            return Branch::where('channel', 'RETAIL')
+                ->orderBy('city')
+                ->orderBy('name')
+                ->get(['id', 'name', 'city', 'channel', 'address', 'schedule'])
+                ->toArray();
+        });
+
+        if (! empty($city)) {
+            $needle = mb_strtolower(trim($city));
+            $branches = array_values(array_filter(
+                $branches,
+                fn (array $b) => mb_strtolower((string) ($b['city'] ?? '')) === $needle
+            ));
+        }
+
+        return $branches;
+    }
+
+    /**
+     * Permite al ganador Ecommerce seleccionar la sucursal física donde recogerá su premio.
+     */
+    public function selectPickupBranch(string $formId, string $branchId, ?string $controlCode = null): array
+    {
+        $form = Form::find($formId);
+
+        if (! $form) {
+            return [
+                'success' => false,
+                'status_code' => 404,
+                'message' => 'Formulario no encontrado.',
+                'errors' => ['No se encontró ningún registro con el identificador proporcionado.'],
+                'data' => (object) [],
+            ];
+        }
+
+        if (strtoupper((string) $form->business_unit) !== 'ECO') {
+            return [
+                'success' => false,
+                'status_code' => 400,
+                'message' => 'Solo los ganadores de Ecommerce pueden seleccionar sucursal de recojo.',
+                'errors' => ['Este formulario no pertenece al canal Ecommerce (ECO).'],
+                'data' => (object) [],
+            ];
+        }
+
+        if ($form->status === 'invalidated') {
+            return [
+                'success' => false,
+                'status_code' => 400,
+                'message' => 'El formulario se encuentra invalidado.',
+                'errors' => ['No se puede asignar sucursal a un formulario invalidado.'],
+                'data' => (object) [],
+            ];
+        }
+
+        if ($form->status === 'delivered') {
+            return [
+                'success' => false,
+                'status_code' => 400,
+                'message' => 'El premio ya fue entregado.',
+                'errors' => ['No se puede cambiar la sucursal de un premio ya entregado.'],
+                'data' => (object) [],
+            ];
+        }
+
+        if (empty($form->prize_id)) {
+            return [
+                'success' => false,
+                'status_code' => 400,
+                'message' => 'El formulario aún no tiene un premio asignado.',
+                'errors' => ['Debe contar con un premio asignado antes de elegir sucursal de recojo.'],
+                'data' => (object) [],
+            ];
+        }
+
+        if (! empty($controlCode) && ! empty($form->control_code) && $form->control_code !== $controlCode) {
+            return [
+                'success' => false,
+                'status_code' => 400,
+                'message' => 'El código de control no coincide.',
+                'errors' => ['El código de control enviado no coincide con el formulario.'],
+                'data' => (object) [],
+            ];
+        }
+
+        $branch = Branch::find($branchId);
+        if (! $branch) {
+            return [
+                'success' => false,
+                'status_code' => 404,
+                'message' => 'Sucursal no encontrada.',
+                'errors' => ['La sucursal seleccionada no existe.'],
+                'data' => (object) [],
+            ];
+        }
+
+        $form->update([
+            'pickup_branch_id' => $branch->id,
+        ]);
+
+        $freshForm = $form->fresh(['prize', 'branch', 'pickupBranch', 'sale', 'assignedCode', 'sale_item']);
+
+        return [
+            'success' => true,
+            'status_code' => 200,
+            'message' => 'Sucursal de recojo seleccionada con éxito.',
+            'data' => $this->formatFormData($freshForm),
+        ];
     }
 
     public function getJsonParticipants()

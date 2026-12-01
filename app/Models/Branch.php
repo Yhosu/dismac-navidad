@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 final class Branch extends Model
@@ -38,6 +39,14 @@ final class Branch extends Model
                 $model->id = Str::uuid();
             }
         });
+
+        $clearBranchCache = function () {
+            $store = app()->environment('testing') ? null : 'file';
+            Cache::store($store)->forget('api_retail_branches');
+        };
+
+        self::saved($clearBranchCache);
+        self::deleted($clearBranchCache);
     }
 
     public function prizes(): BelongsToMany

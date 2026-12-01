@@ -787,7 +787,7 @@ class FormResource extends Resource
                     ->slideOver()
                     ->modalHeading(fn (?FormModel $record) => 'Marcar como Entregado: '.($record?->name ?? ''))
                     ->modalDescription('¿Desea marcar este cupón como entregado?')
-                    ->visible(fn (?FormModel $record) => $record && ($record->type === 'dismac' || $record->business_unit === 'dismac') && in_array($record->status, ['used']))
+                    ->visible(fn (?FormModel $record) => $record && ($record->type === 'dismac' || $record->business_unit === 'dismac' || $record->business_unit === 'ECO') && in_array($record->status, ['used']) && (! auth()->user()?->isBranchAccount() || $record->pickup_branch_id === auth()->user()?->branch_id))
                     ->form(function (FormModel $record) {
                         $couponCode = $record->assignedCode?->code ?? $record->assigned_code?->code ?? 'XXXXX';
                         $branchName = $record->branch?->name ?? ($record->city ?: 'X');
@@ -981,15 +981,25 @@ class FormResource extends Resource
             $user->loadMissing('branch');
             $cityAliases = static::cityAliasesFor($user->branch?->city);
 
-            $query->where('status', 'registered')
-                ->whereNull('branch_id');
+            $query->where(function (Builder $outer) use ($user, $cityAliases) {
+                // 1. Formularios POS pendientes de la misma ciudad
+                $outer->where(function (Builder $posQuery) use ($cityAliases) {
+                    $posQuery->where('status', 'registered')
+                        ->whereNull('branch_id');
 
-            if (! empty($cityAliases)) {
-                $query->where(function (Builder $q) use ($cityAliases) {
-                    $q->whereIn('city', $cityAliases)
-                        ->orWhereHas('sale', fn (Builder $sq) => $sq->whereIn('city_agency', $cityAliases));
+                    if (! empty($cityAliases)) {
+                        $posQuery->where(function (Builder $q) use ($cityAliases) {
+                            $q->whereIn('city', $cityAliases)
+                                ->orWhereHas('sale', fn (Builder $sq) => $sq->whereIn('city_agency', $cityAliases));
+                        });
+                    }
+                })
+                // 2. Formularios Ecommerce cuya sucursal de recojo seleccionada es esta sucursal
+                ->orWhere(function (Builder $ecoQuery) use ($user) {
+                    $ecoQuery->where('pickup_branch_id', $user->branch_id)
+                        ->whereIn('status', ['registered', 'used']);
                 });
-            }
+            });
         }
 
         return $query;

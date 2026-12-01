@@ -416,4 +416,137 @@ class DismacNavidadServiceTest extends TestCase
             'Stock por Sucursal',
         ], $sheetNames);
     }
+
+    public function test_get_branches_endpoint_returns_cached_retail_branches_and_filters_by_city(): void
+    {
+        Branch::create([
+            'id' => (string) Str::uuid(),
+            'name' => 'AV. AYACUCHO #469',
+            'city' => 'Cochabamba',
+            'channel' => 'RETAIL',
+            'address' => 'Av. Ayacucho 469',
+        ]);
+
+        $response = $this->getJson('/api/branches');
+        $response->assertStatus(200)
+            ->assertJson(['process' => true]);
+
+        $data = $response->json('data');
+        $this->assertCount(2, $data); // retailBranch (Santa Cruz) + Cochabamba; excludes ECOMMERCE
+
+        $filtered = $this->getJson('/api/branches?city=Cochabamba');
+        $filtered->assertStatus(200);
+        $this->assertCount(1, $filtered->json('data'));
+        $this->assertEquals('AV. AYACUCHO #469', $filtered->json('data.0.name'));
+    }
+
+    public function test_ecommerce_winner_can_select_pickup_branch_and_retail_cannot(): void
+    {
+        $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 200', 200, 5);
+
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '88776655',
+            'business_unit' => 'ECO',
+            'total_amount' => 3500,
+            'control_code' => 'CTRL-ECO-PICKUP',
+        ]));
+
+        $ecoForm = Form::where('control_code', 'CTRL-ECO-PICKUP')->first();
+        $this->assertNotNull($ecoForm);
+
+        $resp = $this->postJson('/api/select-pickup-branch', [
+            'form_id' => $ecoForm->id,
+            'branch_id' => $this->retailBranch->id,
+            'control_code' => 'CTRL-ECO-PICKUP',
+        ]);
+
+        $resp->assertStatus(200)
+            ->assertJson([
+                'process' => true,
+                'data' => [
+                    'id' => $ecoForm->id,
+                    'pickup_branch_id' => $this->retailBranch->id,
+                ],
+            ]);
+
+        $this->assertEquals($this->retailBranch->id, $ecoForm->fresh()->pickup_branch_id);
+        // Original stock branch remains ECOMMERCE
+        $this->assertEquals($this->ecommerceBranch->id, $ecoForm->fresh()->branch_id);
+
+        // Selected pickup branch sees the form in FormResource; another branch does NOT
+        $otherBranch = Branch::create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Otra Sucursal',
+            'city' => 'Santa Cruz',
+            'channel' => 'RETAIL',
+        ]);
+        $pickupUser = User::create([
+            'name' => 'POS Recojo',
+            'email' => 'recojo@dismac.com.bo',
+            'password' => bcrypt('password'),
+            'role' => 'subadmin',
+            'branch_id' => $this->retailBranch->id,
+        ]);
+        $otherUser = User::create([
+            'name' => 'POS Otro',
+            'email' => 'otro@dismac.com.bo',
+            'password' => bcrypt('password'),
+            'role' => 'subadmin',
+            'branch_id' => $otherBranch->id,
+        ]);
+
+        $this->actingAs($pickupUser);
+        $this->assertTrue(\App\Filament\Resources\FormResource::getEloquentQuery()->where('id', $ecoForm->id)->exists());
+
+        $this->actingAs($otherUser);
+        $this->assertFalse(\App\Filament\Resources\FormResource::getEloquentQuery()->where('id', $ecoForm->id)->exists());
+
+        // Non-ECO form should be rejected
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '44332211',
+            'business_unit' => 'RET',
+            'total_amount' => 2000,
+            'control_code' => 'CTRL-RET-NO-PICKUP',
+        ]));
+        $retForm = Form::where('control_code', 'CTRL-RET-NO-PICKUP')->first();
+
+        $failResp = $this->postJson('/api/select-pickup-branch', [
+            'form_id' => $retForm->id,
+            'branch_id' => $this->retailBranch->id,
+        ]);
+        $failResp->assertStatus(400);
+    }
+
+    public function test_check_code_returns_same_prize_and_needs_pickup_branch_when_used_without_branch(): void
+    {
+        $prize = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 200', 200, 5);
+
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '66554433',
+            'business_unit' => 'ECO',
+            'total_amount' => 3500,
+            'control_code' => 'CTRL-ECO-PENDING-BRANCH',
+        ]));
+
+        $ecoForm = Form::where('control_code', 'CTRL-ECO-PENDING-BRANCH')->first();
+        $this->postJson('/api/mark-as-used', ['id' => $ecoForm->id])->assertStatus(200);
+
+        $checkResp = $this->getJson('/api/check-code/CTRL-ECO-PENDING-BRANCH');
+        $checkResp->assertStatus(400);
+        $usedForm = $checkResp->json('data.used_forms.0');
+
+        $this->assertEquals($prize->id, $usedForm['prize_id']);
+        $this->assertTrue($usedForm['needs_pickup_branch']);
+        $this->assertNull($usedForm['pickup_branch_id']);
+
+        $this->postJson('/api/select-pickup-branch', [
+            'form_id' => $ecoForm->id,
+            'branch_id' => $this->retailBranch->id,
+        ])->assertStatus(200);
+
+        $checkAfter = $this->getJson('/api/check-code/CTRL-ECO-PENDING-BRANCH');
+        $usedFormAfter = $checkAfter->json('data.used_forms.0');
+        $this->assertFalse($usedFormAfter['needs_pickup_branch']);
+        $this->assertEquals($this->retailBranch->id, $usedFormAfter['pickup_branch_id']);
+    }
 }

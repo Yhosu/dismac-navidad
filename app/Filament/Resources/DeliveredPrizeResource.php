@@ -40,11 +40,14 @@ class DeliveredPrizeResource extends Resource
         $query = parent::getEloquentQuery()
             ->whereNotNull('prize_id')
             ->whereIn('status', ['delivered', 'used'])
-            ->with(['branch', 'prize', 'user', 'sale']);
+            ->with(['branch', 'pickupBranch', 'prize', 'user', 'sale']);
 
         $user = auth()->user();
         if ($user && $user->isBranchAccount()) {
-            $query->where('branch_id', $user->branch_id);
+            $query->where(function (Builder $q) use ($user) {
+                $q->where('branch_id', $user->branch_id)
+                    ->orWhere('pickup_branch_id', $user->branch_id);
+            });
         }
 
         return $query;
@@ -117,6 +120,11 @@ class DeliveredPrizeResource extends Resource
                             ->formatStateUsing(fn ($state) => 'Asignado por: '.($state ?: 'Automático (ECO)'))
                             ->placeholder('Asignado por: Automático (ECO)')
                             ->sortable(),
+                        Tables\Columns\TextColumn::make('pickupBranch.name')
+                            ->label('Sucursal Recojo (ECO)')
+                            ->icon('heroicon-m-building-storefront')
+                            ->formatStateUsing(fn ($state, FormModel $record) => 'Sucursal Recojo: '.($state ? "{$state}".($record->pickupBranch?->city ? " ({$record->pickupBranch->city})" : '') : '-'))
+                            ->placeholder('Sucursal Recojo: -'),
                         Tables\Columns\TextColumn::make('updated_at')
                             ->label('Fecha Entrega')
                             ->icon('heroicon-m-calendar')

@@ -34,6 +34,7 @@ final class Form extends Model
         'sale_id',
         'sale_item_id',
         'branch_id',
+        'pickup_branch_id',
         'prize_id',
         'user_id',
         'invalidation_reason',
@@ -63,6 +64,11 @@ final class Form extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'branch_id');
+    }
+
+    public function pickupBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'pickup_branch_id');
     }
 
     public function sale(): BelongsTo

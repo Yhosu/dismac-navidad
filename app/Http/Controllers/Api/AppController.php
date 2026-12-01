@@ -18,6 +18,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\InformalMarketFormRequest;
 use App\Http\Requests\MarkAsUsedRequest;
 use App\Http\Requests\RegisterParticipantRequest;
+use App\Http\Requests\SelectPickupBranchRequest;
 use App\Interfaces\ParticipantServiceInteface;
 use App\Models\Form;
 use App\Models\Participant;
@@ -395,6 +396,71 @@ class AppController extends Controller
                 data: (object) [],
                 others: [],
                 code: $responseMethod
+            );
+        }
+    }
+
+    /**
+     * @exclude
+     */
+    public function getBranches(Request $request)
+    {
+        try {
+            $city = $request->query('city');
+            $branches = $this->participantService->getBranches($city);
+
+            return ApiResponseService::success(
+                message: 'Sucursales obtenidas con éxito.',
+                data: $branches
+            );
+        } catch (\Exception $e) {
+            Log::error('Error in getBranches', ['error' => $e->getMessage()]);
+
+            return ApiResponseService::error(
+                message: 'Error al obtener las sucursales.',
+                errors: [$e->getMessage()],
+                data: (object) [],
+                others: [],
+                code: 500
+            );
+        }
+    }
+
+    /**
+     * @exclude
+     */
+    public function selectPickupBranch(SelectPickupBranchRequest $request)
+    {
+        try {
+            $formId = $request->input('form_id') ?: $request->input('id');
+            $branchId = $request->input('branch_id');
+            $controlCode = $request->input('control_code');
+
+            $result = $this->participantService->selectPickupBranch($formId, $branchId, $controlCode);
+
+            if (! ($result['success'] ?? false)) {
+                return ApiResponseService::error(
+                    message: $result['message'],
+                    errors: $result['errors'],
+                    data: $result['data'],
+                    others: [],
+                    code: $result['status_code']
+                );
+            }
+
+            return ApiResponseService::success(
+                message: $result['message'],
+                data: $result['data']
+            );
+        } catch (\Exception $e) {
+            Log::error('Error in selectPickupBranch', ['error' => $e->getMessage()]);
+
+            return ApiResponseService::error(
+                message: 'Error al seleccionar la sucursal de recojo.',
+                errors: [$e->getMessage()],
+                data: (object) [],
+                others: [],
+                code: 500
             );
         }
     }
