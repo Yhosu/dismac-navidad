@@ -251,6 +251,17 @@ class DismacNavidadServiceTest extends TestCase
         // 26 retail + 1 ecommerce (+2 created in setUp = 29 total)
         $this->assertGreaterThanOrEqual(27, Branch::count());
         $this->assertEquals(10, Prize::count());
+        $this->assertNull(Prize::where('name', 'Premio 3000 Bs')->first());
+        $this->assertNull(Prize::where('name', 'Premio 250 Bs')->first());
+        $this->assertNotNull(Prize::where('name', 'Cupón de Ahorro 5%')->first());
+        $this->assertNotNull(Prize::where('name', 'Cupón de Ahorro 5% + Regalo Dismac')->first());
+
+        $canalIsuto = Branch::where('name', 'T. 4to. Anillo Canal Isuto')->first();
+        $this->assertNotNull($canalIsuto);
+        $this->assertEquals('Santa Cruz', $canalIsuto->city);
+
+        $montero = Branch::where('name', 'MONTERO HIPERMAXI')->first();
+        $this->assertEquals('Santa Cruz', $montero->city);
 
         $laRamada = Branch::where('name', 'La Ramada – Av. Isabel la Católica')->first();
         $this->assertNotNull($laRamada);
@@ -264,8 +275,10 @@ class DismacNavidadServiceTest extends TestCase
             ->value('stock');
         $this->assertEquals(100, $stock);
 
-        $branchUser = User::where('branch_id', $laRamada->id)->first();
+        $branchUser = User::where('branch_id', $canalIsuto->id)->first();
         $this->assertNotNull($branchUser);
+        $this->assertEquals('genarovs0807@gmail.com', $branchUser->email);
+        $this->assertEquals('Genaro Vega', $branchUser->name);
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', $branchUser->password));
     }
 
@@ -548,5 +561,92 @@ class DismacNavidadServiceTest extends TestCase
         $usedFormAfter = $checkAfter->json('data.used_forms.0');
         $this->assertFalse($usedFormAfter['needs_pickup_branch']);
         $this->assertEquals($this->retailBranch->id, $usedFormAfter['pickup_branch_id']);
+    }
+
+    public function test_invalid_participants_seeder_blocks_employees_and_spouses(): void
+    {
+        $this->seed(\Database\Seeders\InvalidParticipantsSeeder::class);
+
+        $this->assertEquals(715, \App\Models\InvalidParticipant::count());
+
+        // Employee CI from DATOS MTK.xlsx
+        try {
+            $this->service->registerParticipant($this->basePayload([
+                'ci_number' => '13490535',
+                'control_code' => 'CTRL-EMP-1',
+            ]));
+            $this->fail('Expected employee CI to be blocked.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertEquals(400, $e->getStatusCode());
+        }
+
+        // Spouse CI from DATOS MTK.xlsx
+        try {
+            $this->service->registerParticipant($this->basePayload([
+                'ci_number' => '4805321',
+                'control_code' => 'CTRL-SPOUSE-1',
+            ]));
+            $this->fail('Expected spouse CI to be blocked.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertEquals(400, $e->getStatusCode());
+        }
+    }
+
+    public function test_unipersonal_and_nit_documents_are_blocked(): void
+    {
+        // 1. 10+ digit numbers ending in 01X, 02X, 03X (NITs) are blocked even if document_type = CI
+        foreach (['1234567013', '1234567025', '1234567037'] as $nitCi) {
+            try {
+                $this->service->registerParticipant($this->basePayload([
+                    'document_type' => 'CI',
+                    'ci_number' => $nitCi,
+                    'control_code' => 'CTRL-'.$nitCi,
+                ]));
+                $this->fail("Expected {$nitCi} to be blocked.");
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertEquals(400, $e->getStatusCode());
+            }
+        }
+
+        // 2. 7-digit CI is allowed even if document_type = NIT
+        $okNitType = $this->service->registerParticipant($this->basePayload([
+            'document_type' => 'NIT',
+            'ci_number' => '1234567',
+            'control_code' => 'CTRL-NIT-WITH-CI',
+        ]));
+        $this->assertEquals(1, $okNitType['total_attempts']);
+
+        // 3. 9-digit modern CI (even ending in 015) is allowed
+        $ok9 = $this->service->registerParticipant($this->basePayload([
+            'document_type' => 'CI',
+            'ci_number' => '123456015',
+            'control_code' => 'CTRL-CI-9DIGITS',
+        ]));
+        $this->assertEquals(1, $ok9['total_attempts']);
+    }
+
+    public function test_coupon_5_percent_prizes_only_apply_to_roja_t1(): void
+    {
+        $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 10);
+
+        // Roja (T1): 2000 Bs -> should assign the 0-amount coupon since it's the only prize in stock
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '33221100',
+            'business_unit' => 'ECO',
+            'total_amount' => 2000,
+            'control_code' => 'CTRL-ROJA-COUPON',
+        ]));
+        $rojaForm = Form::where('control_code', 'CTRL-ROJA-COUPON')->first();
+        $this->assertEquals($coupon->id, $rojaForm->prize_id);
+
+        // Plateada (T2): 3500 Bs -> should NOT assign the 0-amount coupon
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '33221101',
+            'business_unit' => 'ECO',
+            'total_amount' => 3500,
+            'control_code' => 'CTRL-PLATEADA-NO-COUPON',
+        ]));
+        $plateadaForm = Form::where('control_code', 'CTRL-PLATEADA-NO-COUPON')->first();
+        $this->assertNull($plateadaForm->prize_id);
     }
 }

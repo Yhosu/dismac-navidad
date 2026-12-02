@@ -44,19 +44,35 @@ class ParticipantService implements ParticipantServiceInteface
     }
     
 
+    public function isUnipersonalOrNitDocument(string $ciNumber): bool
+    {
+        $digitsOnly = preg_replace('/\D/', '', trim($ciNumber));
+
+        // CIs actuales pueden tener hasta 9 dígitos; los NITs (CI + 3 dígitos) tienen >= 10 dígitos y terminan en 01X, 02X o 03X
+        return strlen($digitsOnly) >= 10 && (bool) preg_match('/0[123][0-9]$/', $digitsOnly);
+    }
+
     public function registerParticipant(array $data): array
     {
         \Log::info('data', ['data' => $data]);
+        $ciNumber = $data['ci_number'];
+
+        abort_if(
+            $this->isUnipersonalOrNitDocument((string) $ciNumber),
+            400,
+            'Los documentos NIT o de empresas unipersonales no pueden participar en esta promoción.'
+        );
+
+        $checkInvalidParticipant = InvalidParticipant::where('ci_number', trim($ciNumber))->first();
+        abort_if(
+            $checkInvalidParticipant,
+            400,
+            'Este participante no puede participar de esta promoción.'
+        );
+
+        $participant = $this->participantRepository->findByCiNumber($ciNumber);
+        DB::beginTransaction();
         try {
-            $ciNumber = $data['ci_number'];
-            $checkInvalidParticipant = InvalidParticipant::where('ci_number', trim($ciNumber))->first();
-            abort_if(
-                $checkInvalidParticipant,
-                400,
-                'Este participante no puede participar de esta promoción.'
-            );
-            $participant = $this->participantRepository->findByCiNumber($ciNumber);
-            DB::beginTransaction();
             if (! $participant) {
                 $data['date'] = date('Y-m-d');
                 $data['time'] = date('H:i:s');
@@ -424,11 +440,18 @@ class ParticipantService implements ParticipantServiceInteface
             return;
         }
 
-        if ($sphere['allowed_values'] !== null) {
-            $query->whereIn('amount', $sphere['allowed_values']);
-        } else {
-            $query->whereBetween('amount', [$sphere['min_prize'], $sphere['max_prize']]);
-        }
+        $query->where(function ($q) use ($sphere) {
+            if ($sphere['allowed_values'] !== null) {
+                $q->whereIn('amount', $sphere['allowed_values']);
+            } else {
+                $q->whereBetween('amount', [$sphere['min_prize'], $sphere['max_prize']]);
+            }
+
+            // Cupón de Ahorro 5% y Cupón de Ahorro 5% + Regalo Dismac (amount = 0) aplican solo a Esfera Roja (T1)
+            if ($sphere['tier'] === 'T1') {
+                $q->orWhere('amount', 0);
+            }
+        });
     }
 
     /**

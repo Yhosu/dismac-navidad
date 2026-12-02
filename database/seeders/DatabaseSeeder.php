@@ -47,6 +47,7 @@ class DatabaseSeeder extends Seeder
 
         SeederFunc::loadData();
         $this->call(PrizeAndBranchSeeder::class);
+        $this->call(InvalidParticipantsSeeder::class);
         $this->call(CodeSeeder::class);
     }
 }

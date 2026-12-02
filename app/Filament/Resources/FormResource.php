@@ -649,14 +649,18 @@ class FormResource extends Resource
                                         ->where('branch_id', $branchId)
                                         ->where('stock', '>', 0)
                                         ->whereHas('prize', function ($q) use ($record) {
-                                            $q->where('active', 1);
-                                            if ($record->sphere_tier === 'T1' || $record->sphere_color === 'Roja') {
-                                                $q->whereIn('amount', [50, 100]);
-                                            } elseif ($record->sphere_tier === 'T2' || $record->sphere_color === 'Plateada') {
-                                                $q->whereIn('amount', [100, 200, 500]);
-                                            } elseif ($record->sphere_tier === 'T3' || $record->sphere_color === 'Dorada') {
-                                                $q->whereBetween('amount', [200, 10000]);
-                                            }
+                                            $q->where('active', 1)
+                                                ->where(function ($sq) use ($record) {
+                                                    if ($record->sphere_tier === 'T1' || $record->sphere_color === 'Roja') {
+                                                        $sq->whereIn('amount', [50, 100])->orWhere('amount', 0);
+                                                    } elseif ($record->sphere_tier === 'T2' || $record->sphere_color === 'Plateada') {
+                                                        $sq->whereIn('amount', [100, 200, 500]);
+                                                    } elseif ($record->sphere_tier === 'T3' || $record->sphere_color === 'Dorada') {
+                                                        $sq->whereBetween('amount', [200, 10000]);
+                                                    } else {
+                                                        $sq->whereNotNull('amount');
+                                                    }
+                                                });
                                         });
 
                                     return $query->get()->mapWithKeys(fn ($pb) => [
