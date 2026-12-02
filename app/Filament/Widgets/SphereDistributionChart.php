@@ -36,14 +36,20 @@ class SphereDistributionChart extends ChartWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $base = static::scopeFormQueryToBranch(
-            FormModel::whereBetween('created_at', [$start, $end])
-                ->where('status', '!=', 'invalidated')
-        );
+        $agg = static::scopeFormQueryToBranch(
+            FormModel::whereBetween('forms.created_at', [$start, $end])
+                ->where('forms.status', '!=', 'invalidated')
+        )
+            ->selectRaw("
+                SUM(CASE WHEN forms.sphere_color = 'Roja' THEN 1 ELSE 0 END) as roja,
+                SUM(CASE WHEN forms.sphere_color = 'Plateada' THEN 1 ELSE 0 END) as plateada,
+                SUM(CASE WHEN forms.sphere_color = 'Dorada' THEN 1 ELSE 0 END) as dorada
+            ")
+            ->first();
 
-        $roja = (clone $base)->where('sphere_color', 'Roja')->count();
-        $plateada = (clone $base)->where('sphere_color', 'Plateada')->count();
-        $dorada = (clone $base)->where('sphere_color', 'Dorada')->count();
+        $roja = (int) ($agg->roja ?? 0);
+        $plateada = (int) ($agg->plateada ?? 0);
+        $dorada = (int) ($agg->dorada ?? 0);
 
         return [
             'datasets' => [

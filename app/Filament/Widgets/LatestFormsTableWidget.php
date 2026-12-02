@@ -17,7 +17,9 @@ class LatestFormsTableWidget extends BaseWidget
     use InteractsWithPageFilters;
     use ScopesDashboardToBranch;
 
-    protected static bool $isLazy = false;
+    protected static bool $isLazy = true;
+
+    protected static ?string $pollingInterval = null;
 
     protected static ?int $sort = 8;
 

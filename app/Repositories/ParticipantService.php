@@ -167,14 +167,12 @@ class ParticipantService implements ParticipantServiceInteface
         } elseif ($participationsQuantity > 0 && $sphere) {
             $messagePromotion = $isEcommerce
                 ? sprintf(
-                    '¡Felicidades! Ganaste una Esfera %s (%s) en la promoción Dismac Navidad. Debes reventar tu globo virtual en el siguiente enlace para descubrir tu premio.',
-                    $sphere['color'],
-                    $sphere['tier']
+                    '¡FELICIDADES! Te toca una Esfera %s del ÁRBOL REGALÓN. Gracias a tu compra participas en la promoción navideña de Dismac. Abre tu esfera virtual y descubre tu premio.',
+                    $sphere['color']
                 )
                 : sprintf(
-                    '¡Felicidades! Ganaste una Esfera %s (%s) en la promoción Dismac Navidad. Acércate al punto de canje físico (POS) en sucursal para reclamar tu premio.',
-                    $sphere['color'],
-                    $sphere['tier']
+                    '¡FELICIDADES! Te toca una Esfera %s del ÁRBOL REGALÓN. Acércate al punto de canje físico (POS) en sucursal con tu factura y carnet para reclamar tu premio.',
+                    $sphere['color']
                 );
         } else {
             $messagePromotion = '¡Gracias por su participación! El monto mínimo de compra para participar es de Bs. 1.500.';
@@ -182,7 +180,7 @@ class ParticipantService implements ParticipantServiceInteface
 
         return [
             'generate_participant_code' => $participant->id,
-            'participant_link' => sprintf('%s/participate/%s', config('app.url'), $ciNumber),
+            'participant_link' => 'https://www.dismac.com.bo/arbol-regalon-navidad',
             'participant_name' => $participant->name,
             'participant_email' => $participant->email,
             'participant_ci' => $participant->ci_number,
@@ -1010,14 +1008,12 @@ class ParticipantService implements ParticipantServiceInteface
         if ($totalAttempts > 0 && $sphereColor) {
             $messagePromotion = $isEcommerce
                 ? sprintf(
-                    '¡Felicidades! Ganaste una Esfera %s (%s) en la promoción Dismac Navidad. Debes reventar tu globo virtual para descubrir tu premio.',
-                    $sphereColor,
-                    $sphereTier ?? ''
+                    '¡FELICIDADES! Te toca una Esfera %s del ÁRBOL REGALÓN. Gracias a tu compra participas en la promoción navideña de Dismac. Abre tu esfera virtual y descubre tu premio.',
+                    $sphereColor
                 )
                 : sprintf(
-                    '¡Felicidades! Ganaste una Esfera %s (%s) en la promoción Dismac Navidad. Acércate al punto de canje físico (POS) en sucursal para reclamar tu premio.',
-                    $sphereColor,
-                    $sphereTier ?? ''
+                    '¡FELICIDADES! Te toca una Esfera %s del ÁRBOL REGALÓN. Acércate al punto de canje físico (POS) en sucursal con tu factura y carnet para reclamar tu premio.',
+                    $sphereColor
                 );
         } elseif ($totalAttempts > 0) {
             $messagePromotion = sprintf('¡Felicidades! Usted cuenta con %s intento(s) disponible(s) en la promoción Dismac Navidad.', $totalAttempts);
@@ -1027,7 +1023,7 @@ class ParticipantService implements ParticipantServiceInteface
 
         return [
             'generate_participant_code' => $participant->id,
-            'participant_link' => sprintf('%s/participate/%s', config('app.url'), $ciNumber),
+            'participant_link' => 'https://www.dismac.com.bo/arbol-regalon-navidad',
             'participant_name' => $participant->name,
             'participant_email' => $participant->email,
             'participant_ci' => $participant->ci_number,

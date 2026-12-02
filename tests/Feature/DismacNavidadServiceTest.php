@@ -142,7 +142,7 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertEquals('T2', $result['sphere_tier']);
         $this->assertTrue($result['is_ecommerce']);
         $this->assertStringContainsString('Plateada', $result['message_promotion']);
-        $this->assertStringContainsString('globo virtual', $result['message_promotion']);
+        $this->assertStringContainsString('esfera virtual', $result['message_promotion']);
 
         $form = Form::first();
         $this->assertEquals($prize200->id, $form->prize_id);
@@ -218,7 +218,7 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertEquals('Dorada', $found['sphere_color']);
         $this->assertEquals('T3', $found['sphere_tier']);
         $this->assertTrue($found['is_ecommerce']);
-        $this->assertStringContainsString('globo virtual', $found['message_promotion']);
+        $this->assertStringContainsString('esfera virtual', $found['message_promotion']);
     }
 
     public function test_user_branch_account_helper(): void
@@ -260,10 +260,11 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertNotNull($canalIsuto);
         $this->assertEquals('Santa Cruz', $canalIsuto->city);
 
-        $montero = Branch::where('name', 'MONTERO HIPERMAXI')->first();
+        $montero = Branch::where('name', 'T. Montero HIPERMAXI')->first();
+        $this->assertNotNull($montero);
         $this->assertEquals('Santa Cruz', $montero->city);
 
-        $laRamada = Branch::where('name', 'La Ramada – Av. Isabel la Católica')->first();
+        $laRamada = Branch::where('name', 'T. La Ramada - Isabel la Católica')->first();
         $this->assertNotNull($laRamada);
         $this->assertEquals('RETAIL', $laRamada->channel);
 
@@ -280,6 +281,16 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertEquals('genarovs0807@gmail.com', $branchUser->email);
         $this->assertEquals('Genaro Vega', $branchUser->name);
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', $branchUser->password));
+
+        // Re-running after creating an obsolete branch user removes the obsolete account
+        User::create([
+            'name' => 'Vieja Cuenta',
+            'email' => 'parque.industrial@dismac.com.bo',
+            'password' => bcrypt('password'),
+            'role' => 'subadmin',
+        ]);
+        $this->seed(\Database\Seeders\PrizeAndBranchSeeder::class);
+        $this->assertNull(User::where('email', 'parque.industrial@dismac.com.bo')->first());
     }
 
     public function test_stock_history_addition_and_subtraction_never_duplicates(): void
@@ -648,5 +659,25 @@ class DismacNavidadServiceTest extends TestCase
         ]));
         $plateadaForm = Form::where('control_code', 'CTRL-PLATEADA-NO-COUPON')->first();
         $this->assertNull($plateadaForm->prize_id);
+    }
+
+    public function test_branch_account_cannot_access_sales_stock_matrix_or_stock_history(): void
+    {
+        $branchUser = User::create([
+            'name' => 'POS Test',
+            'email' => 'pos.access@dismac.com.bo',
+            'password' => bcrypt('password'),
+            'role' => 'subadmin',
+            'branch_id' => $this->retailBranch->id,
+        ]);
+
+        $this->actingAs($branchUser);
+
+        $this->assertFalse(\App\Filament\Resources\SaleResource::canViewAny());
+        $this->assertFalse(\App\Filament\Pages\StockMatrix::canAccess());
+        $this->assertFalse(\App\Filament\Resources\PrizeStockHistoryResource::canAccess());
+        $this->assertTrue(\App\Filament\Pages\Dashboard::canAccess());
+        $this->assertTrue(\App\Filament\Resources\FormResource::canViewAny());
+        $this->assertTrue(\App\Filament\Resources\DeliveredPrizeResource::canViewAny());
     }
 }

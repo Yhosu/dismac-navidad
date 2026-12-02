@@ -15,7 +15,7 @@ class PrizesByCategoryWidget extends Widget
     use InteractsWithPageFilters;
     use ScopesDashboardToBranch;
 
-    protected static bool $isLazy = false;
+    protected static bool $isLazy = true;
 
     protected static ?int $sort = 6;
 

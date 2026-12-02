@@ -55,13 +55,23 @@ class Dashboard extends BaseDashboard
                                 $start = $get('startDate') ? Carbon::parse($get('startDate'))->startOfDay() : now()->startOfDay();
                                 $end = $get('endDate') ? Carbon::parse($get('endDate'))->endOfDay() : now()->endOfDay();
 
-                                $query = static::scopeFormQueryToBranch(FormModel::whereBetween('created_at', [$start, $end]));
-                                $totalForms = (clone $query)->count();
-                                $withPrize = (clone $query)->whereNotNull('prize_id')->count();
-                                $delivered = (clone $query)->whereIn('status', ['delivered', 'used'])->count();
-                                $pending = (clone $query)->whereIn('status', ['registered', 'pending'])->count();
-                                $invalidated = (clone $query)->where('status', 'invalidated')->count();
-                                $uniqueClients = (clone $query)->whereNotNull('ci_number')->distinct('ci_number')->count('ci_number');
+                                $agg = static::scopeFormQueryToBranch(FormModel::whereBetween('forms.created_at', [$start, $end]))
+                                    ->selectRaw("
+                                        COUNT(*) as total_forms,
+                                        SUM(CASE WHEN forms.prize_id IS NOT NULL THEN 1 ELSE 0 END) as with_prize,
+                                        SUM(CASE WHEN forms.status IN ('delivered', 'used') THEN 1 ELSE 0 END) as delivered,
+                                        SUM(CASE WHEN forms.status IN ('registered', 'pending') THEN 1 ELSE 0 END) as pending,
+                                        SUM(CASE WHEN forms.status = 'invalidated' THEN 1 ELSE 0 END) as invalidated,
+                                        COUNT(DISTINCT forms.ci_number) as unique_clients
+                                    ")
+                                    ->first();
+
+                                $totalForms = (int) ($agg->total_forms ?? 0);
+                                $withPrize = (int) ($agg->with_prize ?? 0);
+                                $delivered = (int) ($agg->delivered ?? 0);
+                                $pending = (int) ($agg->pending ?? 0);
+                                $invalidated = (int) ($agg->invalidated ?? 0);
+                                $uniqueClients = (int) ($agg->unique_clients ?? 0);
 
                                 return new HtmlString("
                                     <div class='flex flex-wrap items-center justify-center gap-4 text-center py-1 text-sm font-semibold text-gray-700 dark:text-gray-200'>
@@ -84,12 +94,10 @@ class Dashboard extends BaseDashboard
                             ->schema([
                                 DatePicker::make('startDate')
                                     ->label('Desde')
-                                    ->default(now()->startOfDay())
-                                    ->live(),
+                                    ->default(now()->startOfDay()),
                                 DatePicker::make('endDate')
                                     ->label('Hasta')
-                                    ->default(now()->endOfDay())
-                                    ->live(),
+                                    ->default(now()->endOfDay()),
                             ]),
                     ]),
             ]);
@@ -102,6 +110,11 @@ class Dashboard extends BaseDashboard
         }
 
         return [
+            Action::make('refreshDashboard')
+                ->label('Actualizar Datos')
+                ->icon('heroicon-o-arrow-path')
+                ->color('gray')
+                ->action(fn () => null),
             Action::make('downloadReport')
                 ->label('Descargar Reporte Formularios')
                 ->icon('heroicon-o-document-arrow-down')

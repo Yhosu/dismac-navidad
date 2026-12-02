@@ -33,7 +33,9 @@ class StockMatrix extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->isAdmin() || auth()->user()?->isSubadmin();
+        $user = auth()->user();
+
+        return $user && ($user->isAdmin() || ($user->isSubadmin() && ! $user->isBranchAccount()));
     }
 
     protected function getHeaderActions(): array

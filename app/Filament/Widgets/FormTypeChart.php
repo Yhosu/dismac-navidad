@@ -36,19 +36,21 @@ class FormTypeChart extends ChartWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $base = static::scopeFormQueryToBranch(FormModel::whereBetween('created_at', [$start, $end]));
+        $agg = static::scopeFormQueryToBranch(FormModel::whereBetween('forms.created_at', [$start, $end]))
+            ->selectRaw("
+                SUM(CASE WHEN forms.business_unit = 'ECO' AND forms.status IN ('used', 'delivered') THEN 1 ELSE 0 END) as eco_valid,
+                SUM(CASE WHEN forms.business_unit = 'ECO' AND forms.status = 'registered' THEN 1 ELSE 0 END) as eco_pending,
+                SUM(CASE WHEN (forms.business_unit IS NULL OR forms.business_unit != 'ECO') AND forms.status IN ('used', 'delivered') THEN 1 ELSE 0 END) as pos_valid,
+                SUM(CASE WHEN (forms.business_unit IS NULL OR forms.business_unit != 'ECO') AND forms.status = 'registered' THEN 1 ELSE 0 END) as pos_pending,
+                SUM(CASE WHEN forms.status = 'invalidated' THEN 1 ELSE 0 END) as invalidated
+            ")
+            ->first();
 
-        $ecoValid = (clone $base)->where('business_unit', 'ECO')->whereIn('status', ['used', 'delivered'])->count();
-        $ecoPending = (clone $base)->where('business_unit', 'ECO')->where('status', 'registered')->count();
-
-        $posValid = (clone $base)->where(function ($q) {
-            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
-        })->whereIn('status', ['used', 'delivered'])->count();
-        $posPending = (clone $base)->where(function ($q) {
-            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
-        })->where('status', 'registered')->count();
-
-        $invalidated = (clone $base)->where('status', 'invalidated')->count();
+        $ecoValid = (int) ($agg->eco_valid ?? 0);
+        $ecoPending = (int) ($agg->eco_pending ?? 0);
+        $posValid = (int) ($agg->pos_valid ?? 0);
+        $posPending = (int) ($agg->pos_pending ?? 0);
+        $invalidated = (int) ($agg->invalidated ?? 0);
 
         $items = [
             'Ecommerce (Canjeados)' => [$ecoValid, '#10b981'],

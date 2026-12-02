@@ -42,7 +42,9 @@ class PrizeStockHistoryResource extends Resource
 
     public static function canAccess(): bool
     {
-        return auth()->user()->isAdmin() || auth()->user()->isSubadmin() || auth()->user()->email === 'coranivico@gmail.com';
+        $user = auth()->user();
+
+        return $user && ($user->isAdmin() || ($user->isSubadmin() && ! $user->isBranchAccount()) || $user->email === 'coranivico@gmail.com');
     }
 
     public static function canCreate(): bool

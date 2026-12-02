@@ -37,21 +37,46 @@ class StatsOverview extends BaseWidget
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
 
-        $baseQuery = static::scopeFormQueryToBranch(FormModel::whereBetween('created_at', [$start, $end]));
+        $agg = static::scopeFormQueryToBranch(FormModel::whereBetween('forms.created_at', [$start, $end]))
+            ->selectRaw("
+                COUNT(*) as total_forms,
+                SUM(CASE WHEN forms.status = 'delivered' THEN 1 ELSE 0 END) as delivered_count,
+                SUM(CASE WHEN forms.status = 'used' THEN 1 ELSE 0 END) as used_count,
+                SUM(CASE WHEN forms.status = 'registered' THEN 1 ELSE 0 END) as registered_count,
+                SUM(CASE WHEN forms.status = 'registered' AND forms.business_unit = 'ECO' THEN 1 ELSE 0 END) as pending_eco,
+                SUM(CASE WHEN forms.status = 'registered' AND (forms.business_unit IS NULL OR forms.business_unit != 'ECO') THEN 1 ELSE 0 END) as pending_pos,
+                SUM(CASE WHEN forms.status = 'invalidated' THEN 1 ELSE 0 END) as invalidated_count,
+                COUNT(DISTINCT forms.ci_number) as unique_clients,
+                SUM(CASE WHEN forms.sphere_color = 'Roja' THEN 1 ELSE 0 END) as roja_count,
+                SUM(CASE WHEN forms.sphere_color = 'Plateada' THEN 1 ELSE 0 END) as plateada_count,
+                SUM(CASE WHEN forms.sphere_color = 'Dorada' THEN 1 ELSE 0 END) as dorada_count,
+                SUM(CASE WHEN forms.business_unit = 'ECO' THEN 1 ELSE 0 END) as eco_total,
+                SUM(CASE WHEN forms.business_unit = 'ECO' AND forms.status IN ('used', 'delivered') THEN 1 ELSE 0 END) as eco_valid,
+                SUM(CASE WHEN forms.business_unit IS NULL OR forms.business_unit != 'ECO' THEN 1 ELSE 0 END) as pos_total,
+                SUM(CASE WHEN (forms.business_unit IS NULL OR forms.business_unit != 'ECO') AND forms.status IN ('used', 'delivered') THEN 1 ELSE 0 END) as pos_valid
+            ")
+            ->first();
 
-        $totalForms = (clone $baseQuery)->count();
-        $deliveredCount = (clone $baseQuery)->where('status', 'delivered')->count();
-        $usedCount = (clone $baseQuery)->where('status', 'used')->count();
+        $totalForms = (int) ($agg->total_forms ?? 0);
+        $deliveredCount = (int) ($agg->delivered_count ?? 0);
+        $usedCount = (int) ($agg->used_count ?? 0);
         $deliveredOrUsed = $deliveredCount + $usedCount;
 
-        $registeredCount = (clone $baseQuery)->where('status', 'registered')->count();
-        $pendingEcoCount = (clone $baseQuery)->where('status', 'registered')->where('business_unit', 'ECO')->count();
-        $pendingPosCount = (clone $baseQuery)->where('status', 'registered')->where(function ($q) {
-            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
-        })->count();
+        $registeredCount = (int) ($agg->registered_count ?? 0);
+        $pendingEcoCount = (int) ($agg->pending_eco ?? 0);
+        $pendingPosCount = (int) ($agg->pending_pos ?? 0);
 
-        $invalidatedCount = (clone $baseQuery)->where('status', 'invalidated')->count();
-        $uniqueClients = (clone $baseQuery)->whereNotNull('ci_number')->distinct('ci_number')->count('ci_number');
+        $invalidatedCount = (int) ($agg->invalidated_count ?? 0);
+        $uniqueClients = (int) ($agg->unique_clients ?? 0);
+
+        $rojaCount = (int) ($agg->roja_count ?? 0);
+        $plateadaCount = (int) ($agg->plateada_count ?? 0);
+        $doradaCount = (int) ($agg->dorada_count ?? 0);
+
+        $ecoTotal = (int) ($agg->eco_total ?? 0);
+        $ecoValid = (int) ($agg->eco_valid ?? 0);
+        $posTotal = (int) ($agg->pos_total ?? 0);
+        $posValid = (int) ($agg->pos_valid ?? 0);
 
         $totalAmountDelivered = (float) static::scopeFormQueryToBranch(
             FormModel::whereBetween('forms.created_at', [$start, $end])
@@ -60,20 +85,6 @@ class StatsOverview extends BaseWidget
         )
             ->join('prizes', 'forms.prize_id', '=', 'prizes.id')
             ->sum('prizes.amount');
-
-        $rojaCount = (clone $baseQuery)->where('sphere_color', 'Roja')->count();
-        $plateadaCount = (clone $baseQuery)->where('sphere_color', 'Plateada')->count();
-        $doradaCount = (clone $baseQuery)->where('sphere_color', 'Dorada')->count();
-
-        $ecoTotal = (clone $baseQuery)->where('business_unit', 'ECO')->count();
-        $ecoValid = (clone $baseQuery)->where('business_unit', 'ECO')->whereIn('status', ['used', 'delivered'])->count();
-
-        $posTotal = (clone $baseQuery)->where(function ($q) {
-            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
-        })->count();
-        $posValid = (clone $baseQuery)->where(function ($q) {
-            $q->whereNull('business_unit')->orWhere('business_unit', '!=', 'ECO');
-        })->whereIn('status', ['used', 'delivered'])->count();
 
         $user = auth()->user();
         $globalStock = (int) PrizeBranch::when(

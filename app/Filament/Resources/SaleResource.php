@@ -34,7 +34,9 @@ class SaleResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()->isAdmin() || auth()->user()->isSubadmin();
+        $user = auth()->user();
+
+        return $user && ($user->isAdmin() || ($user->isSubadmin() && ! $user->isBranchAccount()));
     }
 
     public static function form(Form $form): Form

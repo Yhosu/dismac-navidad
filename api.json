@@ -47,7 +47,7 @@
                                             "message": "Participante registrado con \u00e9xito.",
                                             "data": {
                                                 "generate_participant_code": "b7e28938-1a52-4f1e-9276-32454a867b32",
-                                                "participant_link": "https://promociones.dismac.com.bo/participate/12345678",
+                                                "participant_link": "https://www.dismac.com.bo/arbol-regalon-navidad",
                                                 "participant_name": "Juan P\u00e9rez",
                                                 "participant_email": "juan.perez@example.com",
                                                 "participant_ci": "12345678",
@@ -55,7 +55,7 @@
                                                 "sphere_color": "Plateada",
                                                 "sphere_tier": "T2",
                                                 "is_ecommerce": true,
-                                                "message_promotion": "\u00a1Felicidades! Ganaste una Esfera Plateada (T2) en la promoci\u00f3n Dismac Navidad. Debes reventar tu globo virtual en el siguiente enlace para descubrir tu premio."
+                                                "message_promotion": "\u00a1FELICIDADES! Te toca una Esfera Plateada del \u00c1RBOL REGAL\u00d3N. Gracias a tu compra participas en la promoci\u00f3n navide\u00f1a de Dismac. Abre tu esfera virtual y descubre tu premio."
                                             },
                                             "errors": []
                                         },
@@ -64,7 +64,7 @@
                                             "message": "Participante registrado con \u00e9xito.",
                                             "data": {
                                                 "generate_participant_code": "b7e28938-1a52-4f1e-9276-32454a867b32",
-                                                "participant_link": "https://promociones.dismac.com.bo/participate/12345678",
+                                                "participant_link": "https://www.dismac.com.bo/arbol-regalon-navidad",
                                                 "participant_name": "Juan P\u00e9rez",
                                                 "participant_email": "juan.perez@example.com",
                                                 "participant_ci": "12345678",
@@ -72,7 +72,7 @@
                                                 "sphere_color": "Roja",
                                                 "sphere_tier": "T1",
                                                 "is_ecommerce": false,
-                                                "message_promotion": "\u00a1Felicidades! Ganaste una Esfera Roja (T1) en la promoci\u00f3n Dismac Navidad. Ac\u00e9rcate al punto de canje f\u00edsico (POS) en sucursal para reclamar tu premio."
+                                                "message_promotion": "\u00a1FELICIDADES! Te toca una Esfera Roja del \u00c1RBOL REGAL\u00d3N. Ac\u00e9rcate al punto de canje f\u00edsico (POS) en sucursal con tu factura y carnet para reclamar tu premio."
                                             },
                                             "errors": []
                                         }
@@ -277,7 +277,7 @@
                                             "message": "Participante obtenido con \u00e9xito.",
                                             "data": {
                                                 "generate_participant_code": "b7e28938-1a52-4f1e-9276-32454a867b32",
-                                                "participant_link": "https://promociones.dismac.com.bo/participate/12345678",
+                                                "participant_link": "https://www.dismac.com.bo/arbol-regalon-navidad",
                                                 "participant_name": "Juan P\u00e9rez",
                                                 "participant_email": "juan.perez@example.com",
                                                 "participant_ci": "12345678",
@@ -285,7 +285,7 @@
                                                 "sphere_color": "Dorada",
                                                 "sphere_tier": "T3",
                                                 "is_ecommerce": true,
-                                                "message_promotion": "\u00a1Felicidades! Ganaste una Esfera Dorada (T3) en la promoci\u00f3n Dismac Navidad. Debes reventar tu globo virtual para descubrir tu premio."
+                                                "message_promotion": "\u00a1FELICIDADES! Te toca una Esfera Dorada del \u00c1RBOL REGAL\u00d3N. Gracias a tu compra participas en la promoci\u00f3n navide\u00f1a de Dismac. Abre tu esfera virtual y descubre tu premio."
                                             },
                                             "errors": []
                                         }
