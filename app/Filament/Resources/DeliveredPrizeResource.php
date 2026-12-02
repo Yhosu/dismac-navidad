@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\DeliveredPrizeResource\Pages;
 use App\Models\Form as FormModel;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Columns\Layout\Panel;
@@ -123,8 +124,15 @@ class DeliveredPrizeResource extends Resource
                         Tables\Columns\TextColumn::make('pickupBranch.name')
                             ->label('Sucursal Recojo (ECO)')
                             ->icon('heroicon-m-building-storefront')
-                            ->formatStateUsing(fn ($state, FormModel $record) => 'Sucursal Recojo: '.($state ? "{$state}".($record->pickupBranch?->city ? " ({$record->pickupBranch->city})" : '') : '-'))
-                            ->placeholder('Sucursal Recojo: -'),
+                            ->formatStateUsing(fn ($state, FormModel $record) => 'Sucursal Recojo (ECO): '.($state ? "{$state}".($record->pickupBranch?->city ? " ({$record->pickupBranch->city})" : '') : '-'))
+                            ->visible(fn (?FormModel $record) => filled($record?->pickup_branch_id)),
+                        Tables\Columns\TextColumn::make('invoice_url')
+                            ->label('Factura')
+                            ->icon('heroicon-m-document-text')
+                            ->formatStateUsing(fn ($state, ?FormModel $record) => ($record && $record->invoice_view_url) ? 'Factura: 📄 Ver / Descargar Documento' : 'Factura: Sin documento adjunto')
+                            ->color(fn ($state, ?FormModel $record) => ($record && $record->invoice_view_url) ? 'primary' : 'gray')
+                            ->url(fn (?FormModel $record) => $record?->invoice_view_url)
+                            ->openUrlInNewTab(),
                         Tables\Columns\TextColumn::make('updated_at')
                             ->label('Fecha Entrega')
                             ->icon('heroicon-m-calendar')
@@ -168,6 +176,22 @@ class DeliveredPrizeResource extends Resource
                             ->when($data['from'] ?? null, fn (Builder $q, $d) => $q->whereDate('updated_at', '>=', $d))
                             ->when($data['until'] ?? null, fn (Builder $q, $d) => $q->whereDate('updated_at', '<=', $d));
                     }),
+            ])
+            ->actions([
+                Tables\Actions\Action::make('ver_factura')
+                    ->label('Ver Factura')
+                    ->icon('heroicon-o-document-magnifying-glass')
+                    ->color('info')
+                    ->slideOver()
+                    ->modalHeading(fn (?FormModel $record) => 'Factura: '.($record?->name ?? '').' ('.($record?->control_code ?? '-').')')
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Cerrar')
+                    ->visible(fn (?FormModel $record) => filled($record?->invoice_view_url))
+                    ->form(fn (FormModel $record) => [
+                        Placeholder::make('invoice_preview_modal')
+                            ->label('')
+                            ->content(FormResource::renderInvoicePreviewHtml($record->invoice_view_url)),
+                    ]),
             ])
             ->headerActions([
                 Tables\Actions\Action::make('export')
