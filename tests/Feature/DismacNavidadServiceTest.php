@@ -605,8 +605,8 @@ class DismacNavidadServiceTest extends TestCase
 
     public function test_unipersonal_and_nit_documents_are_blocked(): void
     {
-        // 1. 10+ digit numbers ending in 01X, 02X, 03X (NITs) are blocked even if document_type = CI
-        foreach (['1234567013', '1234567025', '1234567037'] as $nitCi) {
+        // 1. 10+ digit numbers (NITs) and 9-digit NITs ending in 02X (e.g. 172762026) are blocked
+        foreach (['1234567013', '1234567025', '1234567037', '1234567890', '172762026'] as $nitCi) {
             try {
                 $this->service->registerParticipant($this->basePayload([
                     'document_type' => 'CI',
@@ -619,16 +619,42 @@ class DismacNavidadServiceTest extends TestCase
             }
         }
 
-        // 2. 7-digit CI is allowed even if document_type = NIT
+        // 2. Legal entity / corporate names are blocked
+        foreach ([
+            'DISMAC S.A.',
+            'Constructora Andina S.R.L.',
+            'TOYOSA SA',
+            'Avícola Sofía Ltda.',
+            'Cooperativa CRE R.L.',
+            'Gobierno Autónomo Municipal de La Paz',
+            'Importadora Central',
+            'Fundación Salud Bolivia',
+        ] as $idx => $corpName) {
+            try {
+                $this->service->registerParticipant($this->basePayload([
+                    'name' => $corpName,
+                    'document_type' => 'CI',
+                    'ci_number' => '880010'.$idx,
+                    'control_code' => 'CTRL-CORP-'.$idx,
+                ]));
+                $this->fail("Expected legal entity '{$corpName}' to be blocked.");
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertEquals(400, $e->getStatusCode());
+            }
+        }
+
+        // 3. 7-digit CI with personal name containing 'Sa' is allowed even if document_type = NIT
         $okNitType = $this->service->registerParticipant($this->basePayload([
+            'name' => 'Sandra Saavedra',
             'document_type' => 'NIT',
             'ci_number' => '1234567',
             'control_code' => 'CTRL-NIT-WITH-CI',
         ]));
         $this->assertEquals(1, $okNitType['total_attempts']);
 
-        // 3. 9-digit modern CI (even ending in 015) is allowed
+        // 4. 9-digit modern CI (ending in 015) is allowed
         $ok9 = $this->service->registerParticipant($this->basePayload([
+            'name' => 'Carlos Salvatierra',
             'document_type' => 'CI',
             'ci_number' => '123456015',
             'control_code' => 'CTRL-CI-9DIGITS',

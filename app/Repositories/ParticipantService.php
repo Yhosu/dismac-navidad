@@ -48,19 +48,153 @@ class ParticipantService implements ParticipantServiceInteface
     {
         $digitsOnly = preg_replace('/\D/', '', trim($ciNumber));
 
-        // CIs actuales pueden tener hasta 9 dígitos; los NITs (CI + 3 dígitos) tienen >= 10 dígitos y terminan en 01X, 02X o 03X
-        return strlen($digitsOnly) >= 10 && (bool) preg_match('/0[123][0-9]$/', $digitsOnly);
+        if (strlen($digitsOnly) >= 10) {
+            return true;
+        }
+
+        // NIT de persona jurídica antiguo de 9 dígitos terminado en 02X (ej. 172762026)
+        return strlen($digitsOnly) === 9 && (bool) preg_match('/02[0-9]$/', $digitsOnly);
+    }
+
+    public function isLegalEntityName(?string $name): bool
+    {
+        $raw = trim((string) $name);
+        if ($raw === '') {
+            return false;
+        }
+
+        // Normalizar acentos y convertir a mayúsculas
+        $normalized = strtr(mb_strtoupper($raw, 'UTF-8'), [
+            'Á' => 'A', 'À' => 'A', 'Ä' => 'A', 'Â' => 'A',
+            'É' => 'E', 'È' => 'E', 'Ë' => 'E', 'Ê' => 'E',
+            'Í' => 'I', 'Ì' => 'I', 'Ï' => 'I', 'Î' => 'I',
+            'Ó' => 'O', 'Ò' => 'O', 'Ö' => 'O', 'Ô' => 'O',
+            'Ú' => 'U', 'Ù' => 'U', 'Ü' => 'U', 'Û' => 'U',
+            'Ñ' => 'N',
+        ]);
+        $normalized = preg_replace('/\s+/', ' ', $normalized);
+
+        // 1. Siglas societarias e institucionales (con o sin puntos/espacios)
+        $suffixPatterns = [
+            '/\bS\s*\.\s*R\s*\.\s*L\.?(?:\b|$)/',
+            '/\bSRL\b/',
+            '/\bS\s*\.\s*A\s*\.\s*M\.?(?:\b|$)/',
+            '/\bSAM\b/',
+            '/\bS\s*\.\s*A\s*\.\s*S\.?(?:\b|$)/',
+            '/\bS\s*\.\s*A\.?(?:\b|$)/',
+            '/(?:^|\s)SA$/',
+            '/\bS\s*\.\s*C\s*\.\s*(?:S|A)\.?(?:\b|$)/',
+            '/\bS\s*\.\s*C\.?(?:\b|$)/',
+            '/\bS\s*\.\s*N\s*\.\s*C\.?(?:\b|$)/',
+            '/\bS\s*\.\s*E\s*\.\s*M\.?(?:\b|$)/',
+            '/\bE\s*\.\s*I\s*\.\s*R\s*\.\s*L\.?(?:\b|$)/',
+            '/\bEIRL\b/',
+            '/\bR\s*\.\s*L\.?(?:\b|$)/',
+            '/(?:^|\s)RL$/',
+            '/\bLTDA\.?(?:\b|$)/',
+            '/\bLIMITADA\b/',
+            '/\b(?:INC|CORP|LLC|LP|LLP|GMBH|SPA|SAS|SAC|EIRL)\.?(?:\b|$)/',
+        ];
+
+        foreach ($suffixPatterns as $pattern) {
+            if (preg_match($pattern, $normalized)) {
+                return true;
+            }
+        }
+
+        // 2. Palabras clave de razón social, comercios, entidades y sector público
+        $keywordPattern = '/\b(?:' . implode('|', [
+            'SOCIEDAD ANONIMA',
+            'SOCIEDAD DE RESPONSABILIDAD LIMITADA',
+            'SOCIEDAD COLECTIVA',
+            'SOCIEDAD EN COMANDITA',
+            'SOCIEDAD CIVIL',
+            'SOCIEDAD MIXTA',
+            'EMPRESA',
+            'EMPRESARIAL',
+            'CORPORACION',
+            'CONSORCIO',
+            'HOLDING',
+            'COMERCIALIZADORA',
+            'IMPORTADORA',
+            'EXPORTADORA',
+            'DISTRIBUIDORA',
+            'CONSTRUCTORA',
+            'INMOBILIARIA',
+            'CONSULTORA',
+            'AUDITORA',
+            'TRANSPORTADORA',
+            'INDUSTRIA',
+            'INDUSTRIAS',
+            'MANUFACTURERA',
+            'AGROPECUARIA',
+            'GANADERA',
+            'MINERA',
+            'PETROLERA',
+            'COOPERATIVA',
+            'FUNDACION',
+            'ASOCIACION',
+            'ONG',
+            'CAMARA DE',
+            'SINDICATO',
+            'FEDERACION',
+            'CONFEDERACION',
+            'CONGREGACION',
+            'IGLESIA',
+            'PARROQUIA',
+            'UNIVERSIDAD',
+            'INSTITUTO',
+            'CLINICA',
+            'HOSPITAL',
+            'LABORATORIO',
+            'FARMACIA',
+            'FERRETERIA',
+            'SUPERMERCADO',
+            'RESTAURANTE',
+            'HOTEL',
+            'BANCO',
+            'ENTIDAD FINANCIERA',
+            'ASEGURADORA',
+            'SEGUROS',
+            'GOBIERNO AUTONOMO',
+            'ALCALDIA',
+            'GOBERNACION',
+            'MINISTERIO',
+            'VICEMINISTERIO',
+            'SERVICIO DEPARTAMENTAL',
+            'YPFB',
+            'ENDE',
+            'ENTEL',
+            'COMIBOL',
+            'ADUANA NACIONAL',
+            'CAJA NACIONAL',
+            'CAJA PETROLERA',
+            'CAJA BANCARIA',
+            'POLICIA BOLIVIANA',
+            'FUERZAS ARMADAS',
+            'EMBAJADA',
+            'CONSULADO',
+        ]) . ')\b/';
+
+        return (bool) preg_match($keywordPattern, $normalized);
     }
 
     public function registerParticipant(array $data): array
     {
         \Log::info('data', ['data' => $data]);
         $ciNumber = $data['ci_number'];
+        $name = $data['name'] ?? null;
 
         abort_if(
             $this->isUnipersonalOrNitDocument((string) $ciNumber),
             400,
-            'Los documentos NIT o de empresas unipersonales no pueden participar en esta promoción.'
+            'Los documentos NIT o de empresas unipersonales/jurídicas no pueden participar en esta promoción.'
+        );
+
+        abort_if(
+            $this->isLegalEntityName($name),
+            400,
+            'Las empresas o personas jurídicas no pueden participar en esta promoción.'
         );
 
         $checkInvalidParticipant = InvalidParticipant::where('ci_number', trim($ciNumber))->first();
