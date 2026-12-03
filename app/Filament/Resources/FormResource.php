@@ -678,9 +678,9 @@ class FormResource extends Resource
                                                     if ($record->sphere_tier === 'T1' || $record->sphere_color === 'Roja') {
                                                         $sq->whereIn('amount', [50, 100])->orWhere('amount', 0);
                                                     } elseif ($record->sphere_tier === 'T2' || $record->sphere_color === 'Plateada') {
-                                                        $sq->whereIn('amount', [100, 200, 500]);
+                                                        $sq->whereIn('amount', [100, 200, 500])->orWhere('amount', 0);
                                                     } elseif ($record->sphere_tier === 'T3' || $record->sphere_color === 'Dorada') {
-                                                        $sq->whereBetween('amount', [200, 10000]);
+                                                        $sq->whereBetween('amount', [200, 10000])->orWhere('amount', 0);
                                                     } else {
                                                         $sq->whereNotNull('amount');
                                                     }
