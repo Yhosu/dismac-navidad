@@ -871,15 +871,6 @@ class ParticipantService implements ParticipantServiceInteface
 
             $freshForm = $form->fresh(['prize', 'branch', 'pickupBranch', 'sale', 'assignedCode', 'sale_item']);
 
-            // Enviar alerta por correo secuencialmente en tiempo real
-            try {
-                \Illuminate\Support\Facades\Artisan::call('report:canje-alert', [
-                    '--form-id' => $form->id,
-                ]);
-            } catch (\Throwable $e) {
-                \Log::warning('No se pudo enviar alerta secuencial de canje: '.$e->getMessage());
-            }
-
             return [
                 'success' => true,
                 'status_code' => 200,
