@@ -529,11 +529,13 @@ class ParticipantService implements ParticipantServiceInteface
         $sphere = $this->resolveSphereForForm($form);
 
         if ($sphere) {
-            if ($sphere['allowed_values'] !== null) {
-                return $sphere['allowed_values'];
-            }
+            $values = $sphere['allowed_values'] !== null
+                ? $sphere['allowed_values']
+                : [200, 250, 300, 500, 1000, 2000, 3000, 5000, 10000];
 
-            return [200, 250, 300, 500, 1000, 2000, 3000, 5000, 10000];
+            return (strtoupper((string) $form->business_unit) === 'ECO' && ! config('services.dismac.eco_allow_high_prizes', false))
+                ? array_values(array_diff($values, [5000, 10000]))
+                : $values;
         }
 
         // Si no tiene esfera definida (ej. mercado informal o legado), todos los premios disponibles
@@ -600,13 +602,19 @@ class ParticipantService implements ParticipantServiceInteface
         $form = Form::with('sale')->find($formId);
         $sphere = $this->resolveSphereForForm($form);
 
+        $allowHighPrizes = (bool) config('services.dismac.eco_allow_high_prizes', false);
+
         // Buscamos todos los premios activos que tengan stock > 0 en esta sucursal y monto permitido
         $availablePrizeBranches = PrizeBranch::with('prize')
             ->where('branch_id', $branch->id)
             ->where('stock', '>', 0)
-            ->whereHas('prize', function ($query) use ($sphere) {
+            ->whereHas('prize', function ($query) use ($sphere, $allowHighPrizes) {
                 $query->where('active', 1);
                 $this->applySpherePrizeFilter($query, $sphere);
+
+                if (! $allowHighPrizes) {
+                    $query->whereNotIn('amount', [5000, 10000]);
+                }
             })
             ->lockForUpdate()
             ->get();

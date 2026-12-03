@@ -199,7 +199,7 @@ class FormResource extends Resource
                     ->fontFamily('mono')
                     ->copyable()
                     ->placeholder('-')
-                    ->getStateUsing(fn (FormModel $record) => $record->control_code ?: $record->sale?->control_code)
+                    ->getStateUsing(fn (?FormModel $record) => $record?->control_code ?: $record?->sale?->control_code)
                     ->formatStateUsing(fn ($state) => $state ? "Cod. Control: {$state}" : '-')
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->where(function ($sub) use ($search) {
@@ -504,7 +504,10 @@ class FormResource extends Resource
                     })
                     ->modalSubmitActionLabel('Sí, validar registro')
                     ->visible(fn (?FormModel $record) => $record?->status === 'pending')
-                    ->action(function (FormModel $record) {
+                    ->action(function (?FormModel $record) {
+                        if (! $record) {
+                            return;
+                        }
                         $record->update([
                             'status' => 'registered',
                             'user_id' => auth()->id(),
@@ -527,7 +530,7 @@ class FormResource extends Resource
                     ->color('info')
                     ->button()
                     ->tooltip('Solicitar datos bancarios por WhatsApp')
-                    ->url(fn (FormModel $record) => static::getRequestBankDataWhatsAppUrl($record))
+                    ->url(fn (?FormModel $record) => $record ? static::getRequestBankDataWhatsAppUrl($record) : null)
                     ->openUrlInNewTab()
                     ->visible(fn (?FormModel $record) => $record && ($record->type === 'informal-market' || $record->business_unit === 'informal-market') && $record->status === 'used'),
                 Tables\Actions\Action::make('entregar_premio')
@@ -537,7 +540,10 @@ class FormResource extends Resource
                     ->slideOver()
                     ->modalHeading(fn (?FormModel $record) => 'Confirmar Transferencia Bancaria: '.($record?->name ?? ''))
                     ->visible(fn (?FormModel $record) => $record && ($record->type === 'informal-market' || $record->business_unit === 'informal-market') && (in_array($record->status, ['used']) || ($record->status === 'registered' && $record->prize_id)))
-                    ->form(function (FormModel $record) {
+                    ->form(function (?FormModel $record) {
+                        if (! $record) {
+                            return [];
+                        }
                         $prizeName = $record->prize?->name ?? 'Premio Asignado';
                         $displayPrize = $prizeName;
                         if ($record->prize?->amount && ! preg_match('/(?:Bs|\$)\b/i', $prizeName)) {
@@ -620,10 +626,10 @@ class FormResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar')
                     ->visible(fn (?FormModel $record) => filled($record?->invoice_view_url))
-                    ->form(fn (FormModel $record) => [
+                    ->form(fn (?FormModel $record) => [
                         Placeholder::make('invoice_preview_modal')
                             ->label('')
-                            ->content(static::renderInvoicePreviewHtml($record->invoice_view_url)),
+                            ->content(static::renderInvoicePreviewHtml($record?->invoice_view_url)),
                     ]),
                 Tables\Actions\Action::make('asignar_premio_pos')
                     ->label('Asignar Premio (POS)')
@@ -633,7 +639,10 @@ class FormResource extends Resource
                     ->slideOver()
                     ->modalHeading(fn (?FormModel $record) => 'Asignar Premio Físico (POS): '.($record?->name ?? ''))
                     ->visible(fn (?FormModel $record) => $record && $record->status === 'registered' && empty($record->prize_id))
-                    ->form(function (FormModel $record) {
+                    ->form(function (?FormModel $record) {
+                        if (! $record) {
+                            return [];
+                        }
                         $userBranchId = auth()->user()?->branch_id;
                         $sphereLabel = $record->sphere_color
                             ? "Esfera {$record->sphere_color}".($record->sphere_tier ? " ({$record->sphere_tier})" : '')
@@ -816,7 +825,10 @@ class FormResource extends Resource
                     ->modalHeading(fn (?FormModel $record) => 'Marcar como Entregado: '.($record?->name ?? ''))
                     ->modalDescription('¿Desea marcar este cupón como entregado?')
                     ->visible(fn (?FormModel $record) => $record && ($record->type === 'dismac' || $record->business_unit === 'dismac' || $record->business_unit === 'ECO') && in_array($record->status, ['used']) && (! auth()->user()?->isBranchAccount() || $record->pickup_branch_id === auth()->user()?->branch_id))
-                    ->form(function (FormModel $record) {
+                    ->form(function (?FormModel $record) {
+                        if (! $record) {
+                            return [];
+                        }
                         $couponCode = $record->assignedCode?->code ?? $record->assigned_code?->code ?? 'XXXXX';
                         $branchName = $record->branch?->name ?? ($record->city ?: 'X');
                         $placeholderText = "Ej: De la sucursal {$branchName} me dijeron que el cupón {$couponCode} ya fue canjeado exitosamente";

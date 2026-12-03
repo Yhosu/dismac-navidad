@@ -38,6 +38,7 @@ return [
         'secret_key' => 'REXbxxlWx89JL3BldGNjrrAUslxKPvYk',
         'amount_per_participation' => 500,
         'enable_consul_promo' => env('ENABLE_CONSUL_PROMO', false),
+        'eco_allow_high_prizes' => (bool) env('ECO_ALLOW_HIGH_PRIZES', false),
         'mundial_amount_per_participation' => 500,
     ],
 ];

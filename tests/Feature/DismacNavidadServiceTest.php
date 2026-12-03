@@ -169,18 +169,38 @@ class DismacNavidadServiceTest extends TestCase
     public function test_dorada_sphere_allows_high_prizes(): void
     {
         $prize50 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 50', 50, 5);
+        $prize2000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 2000', 2000, 5);
+        $prize5000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 5000', 5000, 2);
         $prize10000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 10000', 10000, 2);
 
-        $result = $this->service->registerParticipant($this->basePayload([
+        // Por defecto (ECO_ALLOW_HIGH_PRIZES=false), Ecommerce no asigna 5000 ni 10000
+        $resultDefault = $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '77665501',
+            'control_code' => 'CTRL-DORADA-DEFAULT',
             'business_unit' => 'ECO',
             'total_amount' => 6000,
         ]));
 
-        $this->assertEquals('Dorada', $result['sphere_color']);
-        $this->assertEquals('T3', $result['sphere_tier']);
+        $this->assertEquals('Dorada', $resultDefault['sphere_color']);
+        $this->assertEquals('T3', $resultDefault['sphere_tier']);
+        $formDefault = Form::where('control_code', 'CTRL-DORADA-DEFAULT')->first();
+        $this->assertEquals($prize2000->id, $formDefault->prize_id);
 
-        $form = Form::first();
-        $this->assertEquals($prize10000->id, $form->prize_id);
+        // Al habilitar ECO_ALLOW_HIGH_PRIZES=true, sí puede asignar 5000 y 10000
+        config(['services.dismac.eco_allow_high_prizes' => true]);
+        PrizeBranch::where('branch_id', $this->ecommerceBranch->id)
+            ->whereIn('prize_id', [$prize2000->id, $prize5000->id])
+            ->update(['stock' => 0]);
+
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '77665502',
+            'control_code' => 'CTRL-DORADA-ENABLED',
+            'business_unit' => 'ECO',
+            'total_amount' => 6000,
+        ]));
+
+        $formEnabled = Form::where('control_code', 'CTRL-DORADA-ENABLED')->first();
+        $this->assertEquals($prize10000->id, $formEnabled->prize_id);
     }
 
     public function test_daily_limit_one_participation_per_ci_per_day(): void

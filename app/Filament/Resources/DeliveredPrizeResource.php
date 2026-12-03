@@ -187,10 +187,10 @@ class DeliveredPrizeResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Cerrar')
                     ->visible(fn (?FormModel $record) => filled($record?->invoice_view_url))
-                    ->form(fn (FormModel $record) => [
+                    ->form(fn (?FormModel $record) => [
                         Placeholder::make('invoice_preview_modal')
                             ->label('')
-                            ->content(FormResource::renderInvoicePreviewHtml($record->invoice_view_url)),
+                            ->content(FormResource::renderInvoicePreviewHtml($record?->invoice_view_url)),
                     ]),
             ])
             ->headerActions([
