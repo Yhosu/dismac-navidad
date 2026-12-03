@@ -1063,8 +1063,7 @@ class FormResource extends Resource
         return match ($normalized) {
             'santa cruz', 'santa cruz de la sierra', 'scz' => ['Santa Cruz', 'Santa Cruz de la Sierra', 'SCZ'],
             'cochabamba', 'cba' => ['Cochabamba', 'CBA'],
-            'la paz', 'lpz' => ['La Paz', 'LPZ'],
-            'el alto' => ['El Alto'],
+            'la paz', 'lpz', 'el alto' => ['La Paz', 'LPZ', 'El Alto'],
             'montero' => ['Montero'],
             'chuquisaca', 'sucre' => ['Chuquisaca', 'Sucre'],
             'tarija' => ['Tarija'],
