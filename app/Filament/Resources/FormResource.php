@@ -1081,10 +1081,24 @@ class FormResource extends Resource
         $safeUrl = e($url);
         $path = parse_url($url, PHP_URL_PATH) ?? '';
         $isImage = (bool) preg_match('/\.(jpg|jpeg|png|webp|gif)$/i', $path);
+        $isPdf = (bool) preg_match('/\.pdf$/i', $path);
 
-        $preview = $isImage
-            ? "<img src='{$safeUrl}' alt='Factura' style='max-width: 100%; max-height: 360px; border-radius: 8px; border: 1px solid #374151; object-fit: contain; margin-bottom: 8px;' />"
-            : "<iframe src='{$safeUrl}' style='width: 100%; height: 360px; border-radius: 8px; border: 1px solid #374151; background: #fff; margin-bottom: 8px;'></iframe>";
+        if ($isImage) {
+            $preview = "<img src='{$safeUrl}' alt='Factura' style='max-width: 100%; max-height: 360px; border-radius: 8px; border: 1px solid #374151; object-fit: contain; margin-bottom: 8px;' />";
+        } elseif ($isPdf) {
+            $preview = "<iframe src='{$safeUrl}' style='width: 100%; height: 360px; border-radius: 8px; border: 1px solid #374151; background: #fff; margin-bottom: 8px;'></iframe>";
+        } else {
+            return new HtmlString("
+                <div style='padding: 0.9rem 1rem; border-radius: 8px; border: 1px solid #374151; background: rgba(59,130,246,0.08);'>
+                    <p style='margin: 0 0 8px 0; color: #d1d5db; font-size: 0.85rem;'>
+                        🧾 <b>Factura electrónica externa (SIAT / enlace web):</b> por seguridad del portal de Impuestos Nacionales no se puede incrustar aquí dentro.
+                    </p>
+                    <a href='{$safeUrl}' target='_blank' rel='noopener noreferrer' style='display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; background: #2563eb; color: #fff; font-weight: 600; font-size: 0.85rem; text-decoration: none;'>
+                        🔍 Abrir factura en nueva pestaña
+                    </a>
+                </div>
+            ");
+        }
 
         return new HtmlString("
             <div>
