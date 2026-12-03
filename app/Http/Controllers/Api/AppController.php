@@ -74,7 +74,7 @@ class AppController extends Controller
                 'message' => 'Participante registrado con éxito.',
                 'data' => [
                     'generate_participant_code' => 'b7e28938-1a52-4f1e-9276-32454a867b32',
-                    'participant_link' => 'https://www.dismac.com.bo/arbol-regalon-navidad',
+                    'participant_link' => 'https://www.dismac.com.bo/arbol-regalon.html',
                     'participant_name' => 'Juan Pérez',
                     'participant_email' => 'juan.perez@example.com',
                     'participant_ci' => '12345678',
@@ -91,7 +91,7 @@ class AppController extends Controller
                 'message' => 'Participante registrado con éxito.',
                 'data' => [
                     'generate_participant_code' => 'b7e28938-1a52-4f1e-9276-32454a867b32',
-                    'participant_link' => 'https://www.dismac.com.bo/arbol-regalon-navidad',
+                    'participant_link' => 'https://www.dismac.com.bo/arbol-regalon.html',
                     'participant_name' => 'Juan Pérez',
                     'participant_email' => 'juan.perez@example.com',
                     'participant_ci' => '12345678',
@@ -192,7 +192,7 @@ class AppController extends Controller
                 'message' => 'Participante obtenido con éxito.',
                 'data' => [
                     'generate_participant_code' => 'b7e28938-1a52-4f1e-9276-32454a867b32',
-                    'participant_link' => 'https://www.dismac.com.bo/arbol-regalon-navidad',
+                    'participant_link' => 'https://www.dismac.com.bo/arbol-regalon.html',
                     'participant_name' => 'Juan Pérez',
                     'participant_email' => 'juan.perez@example.com',
                     'participant_ci' => '12345678',

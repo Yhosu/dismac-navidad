@@ -314,7 +314,7 @@ class ParticipantService implements ParticipantServiceInteface
 
         return [
             'generate_participant_code' => $participant->id,
-            'participant_link' => 'https://www.dismac.com.bo/arbol-regalon-navidad',
+            'participant_link' => 'https://www.dismac.com.bo/arbol-regalon.html',
             'participant_name' => $participant->name,
             'participant_email' => $participant->email,
             'participant_ci' => $participant->ci_number,
@@ -1148,7 +1148,7 @@ class ParticipantService implements ParticipantServiceInteface
 
         return [
             'generate_participant_code' => $participant->id,
-            'participant_link' => 'https://www.dismac.com.bo/arbol-regalon-navidad',
+            'participant_link' => 'https://www.dismac.com.bo/arbol-regalon.html',
             'participant_name' => $participant->name,
             'participant_email' => $participant->email,
             'participant_ci' => $participant->ci_number,
