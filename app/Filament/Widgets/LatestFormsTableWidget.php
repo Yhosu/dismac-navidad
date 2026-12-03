@@ -29,7 +29,7 @@ class LatestFormsTableWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return auth()->user()->isAdmin() || auth()->user()->isSubadmin();
+        return false;
     }
 
     public function getTable(): Table
