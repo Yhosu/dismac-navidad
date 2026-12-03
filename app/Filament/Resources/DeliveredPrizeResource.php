@@ -40,7 +40,7 @@ class DeliveredPrizeResource extends Resource
     {
         $query = parent::getEloquentQuery()
             ->whereNotNull('prize_id')
-            ->whereIn('status', ['delivered', 'used'])
+            ->where('status', 'delivered')
             ->with(['branch', 'pickupBranch', 'prize', 'user', 'sale']);
 
         $user = auth()->user();

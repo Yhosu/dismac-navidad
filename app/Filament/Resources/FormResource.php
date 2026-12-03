@@ -39,11 +39,11 @@ class FormResource extends Resource
 
     protected static ?string $navigationGroup = 'Dismac Navidad';
 
-    protected static ?string $navigationLabel = 'Formularios';
+    protected static ?string $navigationLabel = 'Premios por Entregar (Pendientes)';
 
-    protected static ?string $modelLabel = 'Formulario';
+    protected static ?string $modelLabel = 'Premio por Entregar';
 
-    protected static ?string $pluralModelLabel = 'Formularios';
+    protected static ?string $pluralModelLabel = 'Premios por Entregar (Pendientes)';
 
     protected static ?int $navigationSort = 1;
 
@@ -224,6 +224,24 @@ class FormResource extends Resource
                     ->placeholder('Sin asignar')
                     ->badge()
                     ->color(fn ($state) => $state ? 'success' : 'gray'),
+                Tables\Columns\TextColumn::make('business_unit')
+                    ->label('Canal')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => $state ?: '-')
+                    ->color(fn (?string $state): string => match ($state) {
+                        'ECO' => 'info',
+                        'RET' => 'gray',
+                        'ACE' => 'warning',
+                        default => 'gray',
+                    })
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('pickupBranch.name')
+                    ->label('Sucursal Recojo (ECO)')
+                    ->icon('heroicon-m-building-storefront')
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('')
+                    ->formatStateUsing(fn (?string $state, ?FormModel $record): ?string => $state ? "Recojo ECO: {$state}".($record?->pickupBranch?->city ? " ({$record->pickupBranch->city})" : '') : null),
                 Tables\Columns\TextColumn::make('status')
                     ->label('Estado')
                     ->badge()
@@ -269,6 +287,12 @@ class FormResource extends Resource
                             ->icon('heroicon-m-map')
                             ->placeholder('Sucursal: No asignada')
                             ->formatStateUsing(fn ($state, ?FormModel $record) => "Sucursal: {$state}".($record?->branch?->city ? " ({$record->branch->city})" : '')),
+                        Tables\Columns\TextColumn::make('pickupBranch.name')
+                            ->label('Sucursal Recojo (ECO)')
+                            ->icon('heroicon-m-building-storefront')
+                            ->color('info')
+                            ->visible(fn (?FormModel $record): bool => ! empty($record?->pickup_branch_id))
+                            ->formatStateUsing(fn ($state, ?FormModel $record) => $state ? "Sucursal Recojo (ECO): {$state}".($record?->pickupBranch?->city ? " ({$record->pickupBranch->city})" : '') : null),
                         Tables\Columns\TextColumn::make('business_unit')
                             ->label('Canal / UDN')
                             ->icon('heroicon-m-building-storefront')
@@ -963,6 +987,9 @@ class FormResource extends Resource
                 Tables\Actions\BulkActionGroup::make([
                 ]),
             ])
+            ->recordClasses(fn (?FormModel $record): ?string => $record?->business_unit === 'ECO'
+                ? 'bg-sky-50/70 dark:bg-sky-950/30 border-l-4 border-sky-500'
+                : null)
             ->defaultPaginationPageOption(25)
             ->paginationPageOptions([10, 25, 50, 100])
             ->defaultSort('created_at', 'desc');
@@ -978,7 +1005,7 @@ class FormResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['branch', 'prize', 'sale.valid_sale_items', 'saleItem', 'user', 'assignedCode']);
+            ->with(['branch', 'pickupBranch', 'prize', 'sale.valid_sale_items', 'saleItem', 'user', 'assignedCode']);
 
         $user = auth()->user();
         if ($user && $user->isBranchAccount()) {

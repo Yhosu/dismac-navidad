@@ -280,7 +280,7 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertNotNull($branchUser);
         $this->assertEquals('genarovs0807@gmail.com', $branchUser->email);
         $this->assertEquals('Genaro Vega', $branchUser->name);
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', $branchUser->password));
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Dmc#8G9tL5', $branchUser->password));
 
         // Re-running after creating an obsolete branch user removes the obsolete account
         User::create([
