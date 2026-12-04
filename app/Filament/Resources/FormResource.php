@@ -586,6 +586,16 @@ class FormResource extends Resource
                         ];
                     })
                     ->action(function (array $data, FormModel $record) {
+                        if (static::hasDeliveredPrizeToday($record->ci_number, $record->id)) {
+                            Notification::make()
+                                ->title('Límite diario de entrega alcanzado')
+                                ->body("El cliente con CI {$record->ci_number} ya recibió 1 premio el día de hoy. Solo se puede entregar 1 premio por día por cédula de identidad; podrá reclamar otro a partir de mañana.")
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
                         $voucherPath = $record->voucher;
 
                         if (!empty($data['voucher'])) {
@@ -756,6 +766,10 @@ class FormResource extends Resource
                                     throw new \RuntimeException("Esta factura ya tiene un premio asignado (Cód. Control: {$freshRecord->control_code}). No puede participar 2 veces.");
                                 }
 
+                                if (static::hasDeliveredPrizeToday($freshRecord->ci_number, $freshRecord->id)) {
+                                    throw new \RuntimeException("El cliente con CI {$freshRecord->ci_number} ya recibió 1 premio el día de hoy. Solo se puede entregar 1 premio por día por cédula de identidad; podrá reclamar otro a partir de mañana.");
+                                }
+
                                 $user = auth()->user();
                                 if ($user && $user->isBranchAccount()) {
                                     $user->loadMissing('branch');
@@ -854,6 +868,16 @@ class FormResource extends Resource
                     })
                     ->modalSubmitActionLabel('Sí, marcar como entregado')
                     ->action(function (array $data, FormModel $record) {
+                        if (static::hasDeliveredPrizeToday($record->ci_number, $record->id)) {
+                            Notification::make()
+                                ->title('Límite diario de entrega alcanzado')
+                                ->body("El cliente con CI {$record->ci_number} ya recibió 1 premio el día de hoy. Solo se puede entregar 1 premio por día por cédula de identidad; podrá reclamar otro a partir de mañana.")
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
                         $record->update([
                             'status' => 'delivered',
                             'observations' => ! empty($data['observations'])
@@ -1066,6 +1090,21 @@ class FormResource extends Resource
     protected static function isSpecialUser(): bool
     {
         return auth()->user()?->isAdmin() ?? false;
+    }
+
+    public static function hasDeliveredPrizeToday(?string $ciNumber, ?string $excludeFormId = null): bool
+    {
+        $ci = trim((string) $ciNumber);
+        if ($ci === '') {
+            return false;
+        }
+
+        return FormModel::query()
+            ->where('ci_number', $ci)
+            ->when($excludeFormId, fn (Builder $q) => $q->where('id', '!=', $excludeFormId))
+            ->where('status', 'delivered')
+            ->whereDate('updated_at', \Illuminate\Support\Carbon::today())
+            ->exists();
     }
 
     public static function cityAliasesFor(?string $city): array

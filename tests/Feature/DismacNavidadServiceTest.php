@@ -213,15 +213,31 @@ class DismacNavidadServiceTest extends TestCase
 
         $this->assertEquals(1, $first['total_attempts']);
 
+        // Una segunda compra el mismo día SÍ genera su segunda participación en forms
         $second = $this->service->registerParticipant($this->basePayload([
             'ci_number' => '99887766',
             'control_code' => 'CTRL-2',
             'total_amount' => 5500,
         ]));
 
-        $this->assertEquals(0, $second['total_attempts']);
-        $this->assertStringContainsString('una participación por día', $second['message_promotion']);
-        $this->assertDatabaseCount('forms', 1);
+        $this->assertEquals(1, $second['total_attempts']);
+        $this->assertDatabaseCount('forms', 2);
+
+        $form1 = Form::where('control_code', 'CTRL-1')->first();
+        $form2 = Form::where('control_code', 'CTRL-2')->first();
+
+        // Antes de entregar, ninguno está bloqueado
+        $this->assertFalse(\App\Filament\Resources\FormResource::hasDeliveredPrizeToday('99887766', $form2->id));
+
+        // Al entregar el primer premio hoy, el segundo queda bloqueado para entrega hoy
+        $form1->update(['status' => 'delivered']);
+        $this->assertTrue(\App\Filament\Resources\FormResource::hasDeliveredPrizeToday('99887766', $form2->id));
+
+        // Si el primero se entregó ayer, hoy sí puede recibir el segundo
+        \Illuminate\Support\Facades\DB::table('forms')
+            ->where('id', $form1->id)
+            ->update(['updated_at' => now()->subDay()]);
+        $this->assertFalse(\App\Filament\Resources\FormResource::hasDeliveredPrizeToday('99887766', $form2->id));
     }
 
     public function test_find_by_ci_number_returns_sphere_info(): void
@@ -757,5 +773,67 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertTrue(\App\Filament\Pages\Dashboard::canAccess());
         $this->assertTrue(\App\Filament\Resources\FormResource::canViewAny());
         $this->assertTrue(\App\Filament\Resources\DeliveredPrizeResource::canViewAny());
+    }
+
+    public function test_backfill_missing_daily_limit_forms_only_recovers_skipped_sales(): void
+    {
+        $prize200 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 10);
+
+        // 1. Primera compra del CI 66554433 (genera Sale + Form)
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '66554433',
+            'control_code' => 'CTRL-BF-1',
+            'business_unit' => 'RET',
+            'total_amount' => 2500,
+        ]));
+        $participant = \App\Models\Participant::where('ci_number', '66554433')->first();
+
+        // 2. Segunda venta del mismo día sin Form (simula el caso bloqueado por la regla anterior)
+        $missedEcoSale = \App\Models\Sale::create([
+            'participant_id' => $participant->id,
+            'name' => $participant->name,
+            'city_agency' => 'Santa Cruz',
+            'sale_date' => now()->toDateString(),
+            'control_code' => 'CTRL-BF-MISSED-ECO',
+            'business_unit' => 'ECO',
+            'quantity_items' => 1,
+            'total_amount' => 3500,
+            'sale_type' => 'CONTADO',
+            'active' => 1,
+        ]);
+
+        // 3. Venta < 1500 Bs sin Form (NO debe recuperarse)
+        \App\Models\Sale::create([
+            'participant_id' => $participant->id,
+            'name' => $participant->name,
+            'city_agency' => 'Santa Cruz',
+            'sale_date' => now()->toDateString(),
+            'control_code' => 'CTRL-BF-LOW',
+            'business_unit' => 'RET',
+            'quantity_items' => 1,
+            'total_amount' => 900,
+            'sale_type' => 'CONTADO',
+            'active' => 1,
+        ]);
+
+        // Dry-run: detecta 1 sin crear
+        $dry = $this->service->backfillMissingDailyLimitForms(true);
+        $this->assertEquals(1, $dry['created']);
+        $this->assertDatabaseCount('forms', 1);
+
+        // Ejecución real: crea solo el Form faltante de CTRL-BF-MISSED-ECO y asigna premio ECO
+        $run = $this->service->backfillMissingDailyLimitForms(false);
+        $this->assertEquals(1, $run['created']);
+        $this->assertDatabaseCount('forms', 2);
+
+        $recoveredForm = Form::where('sale_id', $missedEcoSale->id)->first();
+        $this->assertNotNull($recoveredForm);
+        $this->assertEquals('Plateada', $recoveredForm->sphere_color);
+        $this->assertEquals('T2', $recoveredForm->sphere_tier);
+        $this->assertEquals($prize200->id, $recoveredForm->prize_id);
+
+        // Re-ejecutar es idempotente (0 nuevos)
+        $secondRun = $this->service->backfillMissingDailyLimitForms(false);
+        $this->assertEquals(0, $secondRun['created']);
     }
 }

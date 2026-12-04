@@ -419,11 +419,7 @@ class ParticipantService implements ParticipantServiceInteface
         }
         $amountSale = $totalAmount;
         $participationsQuantity = 0;
-
-        $alreadyParticipatedToday = $this->hasParticipatedToday((string) $data['ci_number']);
-        if ($alreadyParticipatedToday) {
-            return $sale;
-        }
+        $alreadyParticipatedToday = false;
 
         $sphere = $this->getSphereByAmount($totalAmount);
         if (! $sphere) {
@@ -1401,5 +1397,135 @@ class ParticipantService implements ParticipantServiceInteface
         }
 
         return $data;
+    }
+
+    /**
+     * Genera los formularios faltantes exclusivamente para ventas elegibles (>= Bs. 1.500)
+     * que quedaron sin Form debido a la regla anterior de 1 participación por CI por día.
+     */
+    public function backfillMissingDailyLimitForms(bool $dryRun = false): array
+    {
+        $sales = Sale::with(['participant', 'sale_items'])
+            ->where('active', 1)
+            ->doesntHave('forms')
+            ->orderBy('created_at')
+            ->get();
+
+        $created = 0;
+        $skipped = 0;
+        $items = [];
+
+        foreach ($sales as $sale) {
+            $participant = $sale->participant;
+            if (! $participant) {
+                $skipped++;
+
+                continue;
+            }
+
+            $ci = trim((string) $participant->ci_number);
+            if ($ci === '' || $this->isUnipersonalOrNitDocument($ci) || $this->isLegalEntityName($sale->name ?: $participant->name)) {
+                $skipped++;
+
+                continue;
+            }
+
+            if (InvalidParticipant::where('ci_number', $ci)->exists()) {
+                $skipped++;
+
+                continue;
+            }
+
+            $totalAmount = (float) ($sale->total_amount ?? 0);
+            if ($totalAmount <= 0) {
+                $totalAmount = (float) $sale->sale_items->sum('amount');
+            }
+
+            $sphere = $this->getSphereByAmount($totalAmount);
+            if (! $sphere) {
+                $skipped++;
+
+                continue;
+            }
+
+            if (! empty($sale->control_code) && Form::where('control_code', $sale->control_code)->exists()) {
+                $skipped++;
+
+                continue;
+            }
+
+            // Solo ventas bloqueadas por la regla anterior: el mismo CI ya tenía otro Form activo ese mismo día
+            $saleDate = $sale->created_at ? Carbon::parse($sale->created_at)->toDateString() : null;
+            $hadSameDayForm = $saleDate && Form::where('ci_number', $ci)
+                ->where('status', '!=', 'invalidated')
+                ->whereDate('created_at', $saleDate)
+                ->exists();
+
+            if (! $hadSameDayForm) {
+                $skipped++;
+
+                continue;
+            }
+
+            $businessUnit = strtoupper((string) ($sale->business_unit ?? ''));
+            $items[] = [
+                'sale_id' => $sale->id,
+                'control_code' => $sale->control_code,
+                'ci_number' => $ci,
+                'name' => $sale->name ?: $participant->name,
+                'business_unit' => $businessUnit,
+                'sphere' => "{$sphere['color']} ({$sphere['tier']})",
+                'total_amount' => $totalAmount,
+            ];
+
+            if ($dryRun) {
+                $created++;
+
+                continue;
+            }
+
+            DB::transaction(function () use ($sale, $participant, $ci, $sphere, $businessUnit) {
+                $firstItem = $sale->sale_items->first();
+
+                $form = Form::create([
+                    'participant_id' => $participant->id,
+                    'name' => $sale->name ?: $participant->name,
+                    'ci_number' => $ci,
+                    'cellphone' => $participant->cellphone,
+                    'code' => null,
+                    'invoice_url' => $sale->invoice_url,
+                    'city' => $participant->city ?: $sale->city_agency,
+                    'status' => 'registered',
+                    'control_code' => $sale->control_code,
+                    'business_unit' => $sale->business_unit,
+                    'sphere_color' => $sphere['color'],
+                    'sphere_tier' => $sphere['tier'],
+                    'sale_id' => $sale->id,
+                    'sale_item_id' => $firstItem?->id,
+                    'branch_id' => null,
+                    'prize_id' => null,
+                    'user_id' => null,
+                    'type' => 'dismac',
+                ]);
+
+                if ($businessUnit === 'ECO') {
+                    $allocation = $this->assignRandomEcommercePrize($form->id);
+                    if (! empty($allocation['prize_id'])) {
+                        $form->update([
+                            'branch_id' => $allocation['branch_id'],
+                            'prize_id' => $allocation['prize_id'],
+                        ]);
+                    }
+                }
+            });
+
+            $created++;
+        }
+
+        return [
+            'created' => $created,
+            'skipped' => $skipped,
+            'items' => $items,
+        ];
     }
 }
