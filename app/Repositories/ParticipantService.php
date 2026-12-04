@@ -581,10 +581,8 @@ class ParticipantService implements ParticipantServiceInteface
                 $q->whereBetween('amount', [$sphere['min_prize'], $sphere['max_prize']]);
             }
 
-            // Cupón de Ahorro 5% y Cupón de Ahorro 5% + Regalo Dismac (amount = 0) aplican solo a Esfera Roja (T1)
-            if ($sphere['tier'] === 'T1') {
-                $q->orWhere('amount', 0);
-            }
+            // Cupón de Ahorro 5% y Cupón de Ahorro 5% + Regalo Dismac (amount = 0) aplican a todas las esferas (T1, T2 y T3)
+            $q->orWhere('amount', 0);
         });
     }
 
@@ -623,8 +621,18 @@ class ParticipantService implements ParticipantServiceInteface
             return ['branch_id' => $branch->id, 'prize_id' => null];
         }
 
-        // Hacemos el shuffle en PHP para mayor seguridad de aleatoriedad
-        $randomPrize = $availablePrizeBranches->shuffle()->first()?->prize;
+        // Separar cupones 5% (amount = 0) de vales monetarios (amount > 0):
+        // Si ambos tienen stock, los cupones 5% tienen 40% de probabilidad y los monetarios 60%.
+        $couponPrizes = $availablePrizeBranches->filter(fn ($pb) => (float) ($pb->prize?->amount ?? 0) == 0.0)->values();
+        $monetaryPrizes = $availablePrizeBranches->filter(fn ($pb) => (float) ($pb->prize?->amount ?? 0) > 0.0)->values();
+
+        if ($couponPrizes->isNotEmpty() && $monetaryPrizes->isNotEmpty()) {
+            $pool = mt_rand(1, 100) <= 40 ? $couponPrizes : $monetaryPrizes;
+        } else {
+            $pool = $couponPrizes->isNotEmpty() ? $couponPrizes : $monetaryPrizes;
+        }
+
+        $randomPrize = $pool->shuffle()->first()?->prize;
 
         if (! $randomPrize) {
             return ['branch_id' => $branch->id, 'prize_id' => null];

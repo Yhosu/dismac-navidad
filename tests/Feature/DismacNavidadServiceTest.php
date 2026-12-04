@@ -685,29 +685,58 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertEquals(1, $ok9['total_attempts']);
     }
 
-    public function test_coupon_5_percent_prizes_only_apply_to_roja_t1(): void
+    public function test_coupon_5_percent_prizes_apply_to_all_spheres_with_40_percent_probability(): void
     {
-        $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 10);
+        $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 500);
 
-        // Roja (T1): 2000 Bs -> should assign the 0-amount coupon since it's the only prize in stock
+        // Roja (T1): 2000 Bs -> puede asignar el cupón 5%
         $this->service->registerParticipant($this->basePayload([
             'ci_number' => '33221100',
             'business_unit' => 'ECO',
             'total_amount' => 2000,
             'control_code' => 'CTRL-ROJA-COUPON',
         ]));
-        $rojaForm = Form::where('control_code', 'CTRL-ROJA-COUPON')->first();
-        $this->assertEquals($coupon->id, $rojaForm->prize_id);
+        $this->assertEquals($coupon->id, Form::where('control_code', 'CTRL-ROJA-COUPON')->first()->prize_id);
 
-        // Plateada (T2): 3500 Bs -> should NOT assign the 0-amount coupon
+        // Plateada (T2): 3500 Bs -> también puede asignar el cupón 5%
         $this->service->registerParticipant($this->basePayload([
             'ci_number' => '33221101',
             'business_unit' => 'ECO',
             'total_amount' => 3500,
-            'control_code' => 'CTRL-PLATEADA-NO-COUPON',
+            'control_code' => 'CTRL-PLATEADA-COUPON',
         ]));
-        $plateadaForm = Form::where('control_code', 'CTRL-PLATEADA-NO-COUPON')->first();
-        $this->assertNull($plateadaForm->prize_id);
+        $this->assertEquals($coupon->id, Form::where('control_code', 'CTRL-PLATEADA-COUPON')->first()->prize_id);
+
+        // Dorada (T3): 6500 Bs -> también puede asignar el cupón 5%
+        $this->service->registerParticipant($this->basePayload([
+            'ci_number' => '33221102',
+            'business_unit' => 'ECO',
+            'total_amount' => 6500,
+            'control_code' => 'CTRL-DORADA-COUPON',
+        ]));
+        $this->assertEquals($coupon->id, Form::where('control_code', 'CTRL-DORADA-COUPON')->first()->prize_id);
+
+        // Con premio monetario en stock, la probabilidad del cupón 5% debe rondar el 40%
+        $monetary = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 500);
+        $couponCount = 0;
+        $runs = 150;
+        for ($i = 0; $i < $runs; $i++) {
+            $res = $this->service->registerParticipant($this->basePayload([
+                'ci_number' => '4400'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'business_unit' => 'ECO',
+                'total_amount' => 3500,
+                'control_code' => 'CTRL-PROB-'.$i,
+            ]));
+            $assignedPrizeId = Form::where('control_code', 'CTRL-PROB-'.$i)->value('prize_id');
+            $this->assertContains($assignedPrizeId, [$coupon->id, $monetary->id]);
+            if ($assignedPrizeId === $coupon->id) {
+                $couponCount++;
+            }
+        }
+
+        // Banda estadística amplia (20% - 60%) para 40% nominal sobre 150 corridas
+        $this->assertGreaterThanOrEqual(30, $couponCount);
+        $this->assertLessThanOrEqual(90, $couponCount);
     }
 
     public function test_branch_account_cannot_access_sales_stock_matrix_or_stock_history(): void
