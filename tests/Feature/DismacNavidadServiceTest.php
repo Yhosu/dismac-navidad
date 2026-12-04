@@ -436,7 +436,10 @@ class DismacNavidadServiceTest extends TestCase
 
     public function test_daily_report_service_generates_delivered_and_stock_sheets_and_defaults_to_josu_email(): void
     {
-        $this->assertEquals(['josuandroidg7@gmail.com'], config('weekly_report.recipients_daily'));
+        $this->assertEquals([
+            'josuandroidg7@gmail.com',
+            'hernan@gooncomunicacion.com',
+        ], config('weekly_report.recipients_daily'));
 
         $prize = $this->createPrizeWithStock($this->retailBranch, 'Premio 100 Bs', 100, 10);
         Form::create([
