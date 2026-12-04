@@ -688,27 +688,7 @@ class FormResource extends Resource
                                         return [];
                                     }
 
-                                    $query = PrizeBranch::with('prize')
-                                        ->where('branch_id', $branchId)
-                                        ->where('stock', '>', 0)
-                                        ->whereHas('prize', function ($q) use ($record) {
-                                            $q->where('active', 1)
-                                                ->where(function ($sq) use ($record) {
-                                                    if ($record->sphere_tier === 'T1' || $record->sphere_color === 'Roja') {
-                                                        $sq->whereIn('amount', [50, 100])->orWhere('amount', 0);
-                                                    } elseif ($record->sphere_tier === 'T2' || $record->sphere_color === 'Plateada') {
-                                                        $sq->whereIn('amount', [100, 200, 500])->orWhere('amount', 0);
-                                                    } elseif ($record->sphere_tier === 'T3' || $record->sphere_color === 'Dorada') {
-                                                        $sq->whereBetween('amount', [200, 10000])->orWhere('amount', 0);
-                                                    } else {
-                                                        $sq->whereNotNull('amount');
-                                                    }
-                                                });
-                                        });
-
-                                    return $query->get()->mapWithKeys(fn ($pb) => [
-                                        $pb->prize_id => "{$pb->prize->name} (Bs. {$pb->prize->amount}) — Stock: {$pb->stock}",
-                                    ]);
+                                    return static::eligiblePrizeOptions($record, $branchId);
                                 })
                                 ->required()
                                 ->searchable(),
@@ -892,6 +872,7 @@ class FormResource extends Resource
                             ->success()
                             ->send();
                     }),
+                static::makeChangePrizeAction(),
                 Tables\Actions\Action::make('anular')
                     ->label('Anular')
                     ->icon('heroicon-o-x-circle')
@@ -915,7 +896,9 @@ class FormResource extends Resource
 
                             $previousStatus = $freshRecord->status;
                             $alreadyRestored = PrizeStockHistory::where('form_id', $freshRecord->id)
+                                ->where('prize_id', $freshRecord->prize_id)
                                 ->where('type', 'addition')
+                                ->where('description', 'like', 'Anulación de premio%')
                                 ->exists();
 
                             $assignedCode = $freshRecord->assignedCode 
@@ -1090,6 +1073,183 @@ class FormResource extends Resource
     protected static function isSpecialUser(): bool
     {
         return auth()->user()?->isAdmin() ?? false;
+    }
+
+    public static function eligiblePrizeOptions(FormModel $record, string $branchId, ?string $excludePrizeId = null): array
+    {
+        $query = PrizeBranch::with('prize')
+            ->where('branch_id', $branchId)
+            ->where('stock', '>', 0)
+            ->when($excludePrizeId, fn (Builder $q) => $q->where('prize_id', '!=', $excludePrizeId))
+            ->whereHas('prize', function ($q) use ($record) {
+                $q->where('active', 1)
+                    ->where(function ($sq) use ($record) {
+                        if ($record->sphere_tier === 'T1' || $record->sphere_color === 'Roja') {
+                            $sq->whereIn('amount', [50, 100])->orWhere('amount', 0);
+                        } elseif ($record->sphere_tier === 'T2' || $record->sphere_color === 'Plateada') {
+                            $sq->whereIn('amount', [100, 200, 500])->orWhere('amount', 0);
+                        } elseif ($record->sphere_tier === 'T3' || $record->sphere_color === 'Dorada') {
+                            $sq->whereBetween('amount', [200, 10000])->orWhere('amount', 0);
+                        } else {
+                            $sq->whereNotNull('amount');
+                        }
+                    });
+            });
+
+        return $query->get()->mapWithKeys(fn ($pb) => [
+            $pb->prize_id => "{$pb->prize->name} (Bs. {$pb->prize->amount}) — Stock: {$pb->stock}",
+        ])->toArray();
+    }
+
+    public static function resolveStockBranchId(FormModel $record): ?string
+    {
+        if (! empty($record->branch_id)) {
+            return $record->branch_id;
+        }
+
+        if (strtoupper((string) $record->business_unit) === 'ECO') {
+            return Branch::where('channel', 'ECOMMERCE')->value('id');
+        }
+
+        return null;
+    }
+
+    public static function makeChangePrizeAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('cambiar_premio')
+            ->label('Cambiar Premio')
+            ->icon('heroicon-o-arrows-right-left')
+            ->color('warning')
+            ->slideOver()
+            ->modalHeading(fn (?FormModel $record) => 'Cambiar Premio: '.($record?->name ?? ''))
+            ->visible(fn (?FormModel $record) => (auth()->user()?->isAdmin() ?? false)
+                && $record
+                && filled($record->prize_id)
+                && $record->status !== 'invalidated')
+            ->form(function (?FormModel $record) {
+                if (! $record) {
+                    return [];
+                }
+
+                $branchId = static::resolveStockBranchId($record);
+                $currentPrize = $record->prize?->name ?? 'Sin premio';
+                $sphereLabel = $record->sphere_color
+                    ? "Esfera {$record->sphere_color}".($record->sphere_tier ? " ({$record->sphere_tier})" : '')
+                    : 'Sin esfera definida';
+                $branchLabel = $branchId ? (Branch::find($branchId)?->name ?? 'Sucursal') : 'Sin sucursal';
+
+                return [
+                    Placeholder::make('info_cambio_premio')
+                        ->label('')
+                        ->content(new HtmlString("
+                            <div style='padding: 1rem; background-color: #fffbeb; border-left: 4px solid #f59e0b; border-radius: 8px; font-size: 0.92rem; margin-bottom: 8px;'>
+                                <h4 style='margin: 0 0 6px 0; font-weight: bold; color: #92400e;'>🔄 Cambio de Premio (Admin)</h4>
+                                <p style='margin: 0 0 4px 0; color: #374151;'><b>👤 Cliente:</b> {$record->name} (CI: {$record->ci_number})</p>
+                                <p style='margin: 0 0 4px 0; color: #374151;'><b>✨ Esfera:</b> {$sphereLabel}</p>
+                                <p style='margin: 0 0 4px 0; color: #374151;'><b>🏢 Sucursal Stock:</b> {$branchLabel}</p>
+                                <p style='margin: 0; color: #374151;'><b>🎁 Premio Actual:</b> {$currentPrize}</p>
+                            </div>
+                        ")),
+                    Select::make('new_prize_id')
+                        ->label('Nuevo Premio (disponible para esta esfera)')
+                        ->options(fn () => $branchId ? static::eligiblePrizeOptions($record, $branchId, $record->prize_id) : [])
+                        ->required()
+                        ->searchable(),
+                    Textarea::make('observations')
+                        ->label('Motivo del cambio (Opcional)')
+                        ->placeholder('Ej: Cambio autorizado por administración')
+                        ->rows(2),
+                ];
+            })
+            ->action(function (array $data, ?FormModel $record) {
+                if (! $record || ! (auth()->user()?->isAdmin() ?? false)) {
+                    return;
+                }
+
+                $newPrizeId = $data['new_prize_id'] ?? null;
+                if (! $newPrizeId) {
+                    Notification::make()->title('Debe seleccionar un nuevo premio.')->danger()->send();
+
+                    return;
+                }
+
+                try {
+                    DB::transaction(function () use ($record, $newPrizeId, $data) {
+                        $freshRecord = FormModel::with('prize')->where('id', $record->id)->lockForUpdate()->first();
+                        if (! $freshRecord || $freshRecord->status === 'invalidated' || empty($freshRecord->prize_id)) {
+                            throw new \RuntimeException('Este registro no es elegible para cambio de premio.');
+                        }
+
+                        if ($freshRecord->prize_id === $newPrizeId) {
+                            throw new \RuntimeException('El nuevo premio debe ser diferente al premio actual.');
+                        }
+
+                        $branchId = static::resolveStockBranchId($freshRecord);
+                        if (! $branchId) {
+                            throw new \RuntimeException('No se pudo determinar la sucursal de stock para este registro.');
+                        }
+
+                        $newPrizeBranch = PrizeBranch::with('prize')
+                            ->where('branch_id', $branchId)
+                            ->where('prize_id', $newPrizeId)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (! $newPrizeBranch || $newPrizeBranch->stock <= 0 || ! $newPrizeBranch->prize) {
+                            throw new \RuntimeException('No hay stock disponible para el nuevo premio seleccionado.');
+                        }
+
+                        $oldPrizeId = $freshRecord->prize_id;
+                        $oldPrizeName = $freshRecord->prize?->name ?? $oldPrizeId;
+                        $newPrizeName = $newPrizeBranch->prize->name;
+
+                        // 1. Devolver +1 al premio anterior
+                        PrizeStockHistory::create([
+                            'prize_id' => $oldPrizeId,
+                            'branch_id' => $branchId,
+                            'quantity' => 1,
+                            'type' => 'addition',
+                            'form_id' => $freshRecord->id,
+                            'user_id' => auth()->id(),
+                            'description' => "Cambio de premio (devolución): {$oldPrizeName} → {$newPrizeName}",
+                        ]);
+
+                        // 2. Descontar -1 al nuevo premio
+                        PrizeStockHistory::create([
+                            'prize_id' => $newPrizeId,
+                            'branch_id' => $branchId,
+                            'quantity' => -1,
+                            'type' => 'subtraction',
+                            'form_id' => $freshRecord->id,
+                            'user_id' => auth()->id(),
+                            'description' => "Cambio de premio (asignación): {$oldPrizeName} → {$newPrizeName}",
+                        ]);
+
+                        $note = "Cambio de premio (Admin): {$oldPrizeName} → {$newPrizeName}";
+                        if (! empty($data['observations'])) {
+                            $note .= ' — '.$data['observations'];
+                        }
+
+                        $freshRecord->update([
+                            'prize_id' => $newPrizeId,
+                            'branch_id' => $branchId,
+                            'observations' => $freshRecord->observations ? $freshRecord->observations."\n".$note : $note,
+                        ]);
+                    });
+
+                    Notification::make()
+                        ->title('Premio cambiado con éxito')
+                        ->body('Se devolvió +1 al stock del premio anterior y se descontó -1 al nuevo premio.')
+                        ->success()
+                        ->send();
+                } catch (\Throwable $e) {
+                    Notification::make()
+                        ->title('Error al cambiar premio')
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
     }
 
     public static function hasDeliveredPrizeToday(?string $ciNumber, ?string $excludeFormId = null): bool

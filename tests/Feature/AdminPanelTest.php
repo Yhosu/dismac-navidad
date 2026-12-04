@@ -440,5 +440,64 @@ class AdminPanelTest extends TestCase
             ->assertTableActionHidden('edit', $sale)
             ->assertTableActionVisible('view', $sale);
     }
+
+    public function test_admin_can_change_prize_within_sphere_and_adjusts_stock(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin']);
+
+        $branch = \App\Models\Branch::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'name' => 'Sucursal Cambio Premio',
+            'city' => 'Santa Cruz',
+            'channel' => 'RETAIL',
+        ]);
+
+        $prize50 = \App\Models\Prize::create(['name' => 'Premio 50 Bs', 'amount' => 50, 'active' => true]);
+        $prize200 = \App\Models\Prize::create(['name' => 'Premio 200 Bs', 'amount' => 200, 'active' => true]);
+        $prize500 = \App\Models\Prize::create(['name' => 'Premio 500 Bs', 'amount' => 500, 'active' => true]);
+
+        \App\Models\PrizeStockHistory::create(['prize_id' => $prize50->id, 'branch_id' => $branch->id, 'quantity' => 5, 'type' => 'addition']);
+        \App\Models\PrizeStockHistory::create(['prize_id' => $prize200->id, 'branch_id' => $branch->id, 'quantity' => 5, 'type' => 'addition']);
+        \App\Models\PrizeStockHistory::create(['prize_id' => $prize500->id, 'branch_id' => $branch->id, 'quantity' => 5, 'type' => 'addition']);
+
+        $form = \App\Models\Form::create([
+            'name' => 'Cliente Dorada',
+            'ci_number' => '77112233',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'RET',
+            'sphere_color' => 'Dorada',
+            'sphere_tier' => 'T3',
+            'status' => 'delivered',
+            'branch_id' => $branch->id,
+            'prize_id' => $prize200->id,
+            'type' => 'dismac',
+        ]);
+
+        // Para Esfera Dorada (T3): 50 Bs NO es elegible; 500 Bs SÍ es elegible (y excluye 200 Bs actual)
+        $options = \App\Filament\Resources\FormResource::eligiblePrizeOptions($form, $branch->id, $prize200->id);
+        $this->assertArrayNotHasKey($prize50->id, $options);
+        $this->assertArrayNotHasKey($prize200->id, $options);
+        $this->assertArrayHasKey($prize500->id, $options);
+
+        // Subadmin no ve el botón cambiar_premio
+        \Livewire\Livewire::actingAs($subadmin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionHidden('cambiar_premio', $form);
+
+        // Admin ejecuta cambiar_premio de 200 Bs -> 500 Bs
+        \Livewire\Livewire::actingAs($admin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionVisible('cambiar_premio', $form)
+            ->callTableAction('cambiar_premio', $form, [
+                'new_prize_id' => $prize500->id,
+                'observations' => 'Cambio solicitado en prueba',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertEquals($prize500->id, $form->fresh()->prize_id);
+        $this->assertEquals(6, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize200->id)->value('stock'));
+        $this->assertEquals(4, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize500->id)->value('stock'));
+    }
 }
 
