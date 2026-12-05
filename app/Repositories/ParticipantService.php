@@ -583,6 +583,49 @@ class ParticipantService implements ParticipantServiceInteface
     }
 
     /**
+     * Selecciona un vale monetario ponderado según la esfera (independiente de la cantidad de stock).
+     */
+    private function pickWeightedMonetaryPrize($monetaryPrizes, ?string $tier): ?Prize
+    {
+        if ($monetaryPrizes->isEmpty()) {
+            return null;
+        }
+
+        $tierWeights = [
+            'T1' => [50 => 90, 100 => 10],
+            'T2' => [100 => 85, 200 => 10, 500 => 5],
+            'T3' => [200 => 60, 500 => 35, 1000 => 5, 2000 => 2, 5000 => 1, 10000 => 1],
+        ];
+
+        $weightsMap = $tierWeights[$tier] ?? [];
+        $weighted = [];
+        $totalWeight = 0;
+
+        foreach ($monetaryPrizes as $pb) {
+            if (! $pb->prize) {
+                continue;
+            }
+            $amountKey = (int) round((float) $pb->prize->amount);
+            $weight = max(1, (int) ($weightsMap[$amountKey] ?? 1));
+            $totalWeight += $weight;
+            $weighted[] = ['prize' => $pb->prize, 'cumulative' => $totalWeight];
+        }
+
+        if ($totalWeight <= 0) {
+            return $monetaryPrizes->shuffle()->first()?->prize;
+        }
+
+        $roll = mt_rand(1, $totalWeight);
+        foreach ($weighted as $entry) {
+            if ($roll <= $entry['cumulative']) {
+                return $entry['prize'];
+            }
+        }
+
+        return $weighted[0]['prize'] ?? null;
+    }
+
+    /**
      * Selecciona un premio aleatorio con stock disponible en el canal ECOMMERCE
      * y realiza el descuento automático, respetando los montos de premio permitidos según la esfera.
      */
@@ -623,12 +666,14 @@ class ParticipantService implements ParticipantServiceInteface
         $monetaryPrizes = $availablePrizeBranches->filter(fn ($pb) => (float) ($pb->prize?->amount ?? 0) > 0.0)->values();
 
         if ($couponPrizes->isNotEmpty() && $monetaryPrizes->isNotEmpty()) {
-            $pool = mt_rand(1, 100) <= 60 ? $couponPrizes : $monetaryPrizes;
+            $useCoupons = mt_rand(1, 100) <= 60;
         } else {
-            $pool = $couponPrizes->isNotEmpty() ? $couponPrizes : $monetaryPrizes;
+            $useCoupons = $couponPrizes->isNotEmpty();
         }
 
-        $randomPrize = $pool->shuffle()->first()?->prize;
+        $randomPrize = $useCoupons
+            ? $couponPrizes->shuffle()->first()?->prize
+            : $this->pickWeightedMonetaryPrize($monetaryPrizes, $sphere['tier'] ?? null);
 
         if (! $randomPrize) {
             return ['branch_id' => $branch->id, 'prize_id' => null];

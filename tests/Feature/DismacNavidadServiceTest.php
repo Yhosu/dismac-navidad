@@ -836,4 +836,29 @@ class DismacNavidadServiceTest extends TestCase
         $secondRun = $this->service->backfillMissingDailyLimitForms(false);
         $this->assertEquals(0, $secondRun['created']);
     }
+
+    public function test_weighted_monetary_prizes_favor_lower_denominations_in_t3(): void
+    {
+        $p200 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 500);
+        $p500 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 500 Bs', 500, 500);
+        $p1000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 1000 Bs', 1000, 500);
+
+        $counts = [$p200->id => 0, $p500->id => 0, $p1000->id => 0];
+        $runs = 150;
+
+        for ($i = 0; $i < $runs; $i++) {
+            $this->service->registerParticipant($this->basePayload([
+                'ci_number' => '5500'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                'business_unit' => 'ECO',
+                'total_amount' => 6500,
+                'control_code' => 'CTRL-WEIGHT-'.$i,
+            ]));
+            $prizeId = Form::where('control_code', 'CTRL-WEIGHT-'.$i)->value('prize_id');
+            $counts[$prizeId] = ($counts[$prizeId] ?? 0) + 1;
+        }
+
+        // Con pesos 60% (200) / 35% (500) / 5% (1000), Bs 200 debe salir mucho más que Bs 1000
+        $this->assertGreaterThan($counts[$p1000->id], $counts[$p200->id]);
+        $this->assertLessThanOrEqual(25, $counts[$p1000->id]);
+    }
 }
