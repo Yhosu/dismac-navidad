@@ -618,12 +618,12 @@ class ParticipantService implements ParticipantServiceInteface
         }
 
         // Separar cupones 5% (amount = 0) de vales monetarios (amount > 0):
-        // Si ambos tienen stock, los cupones 5% tienen 40% de probabilidad y los monetarios 60%.
+        // Si ambos tienen stock, los cupones 5% tienen 60% de probabilidad y los monetarios 40%.
         $couponPrizes = $availablePrizeBranches->filter(fn ($pb) => (float) ($pb->prize?->amount ?? 0) == 0.0)->values();
         $monetaryPrizes = $availablePrizeBranches->filter(fn ($pb) => (float) ($pb->prize?->amount ?? 0) > 0.0)->values();
 
         if ($couponPrizes->isNotEmpty() && $monetaryPrizes->isNotEmpty()) {
-            $pool = mt_rand(1, 100) <= 40 ? $couponPrizes : $monetaryPrizes;
+            $pool = mt_rand(1, 100) <= 60 ? $couponPrizes : $monetaryPrizes;
         } else {
             $pool = $couponPrizes->isNotEmpty() ? $couponPrizes : $monetaryPrizes;
         }

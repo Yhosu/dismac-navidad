@@ -701,7 +701,7 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertEquals(1, $ok9['total_attempts']);
     }
 
-    public function test_coupon_5_percent_prizes_apply_to_all_spheres_with_40_percent_probability(): void
+    public function test_coupon_5_percent_prizes_apply_to_all_spheres_with_60_percent_probability(): void
     {
         $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 500);
 
@@ -750,9 +750,9 @@ class DismacNavidadServiceTest extends TestCase
             }
         }
 
-        // Banda estadística amplia (20% - 60%) para 40% nominal sobre 150 corridas
-        $this->assertGreaterThanOrEqual(30, $couponCount);
-        $this->assertLessThanOrEqual(90, $couponCount);
+        // Banda estadística amplia (40% - 80%) para 60% nominal sobre 150 corridas
+        $this->assertGreaterThanOrEqual(60, $couponCount);
+        $this->assertLessThanOrEqual(120, $couponCount);
     }
 
     public function test_branch_account_cannot_access_sales_stock_matrix_or_stock_history(): void
