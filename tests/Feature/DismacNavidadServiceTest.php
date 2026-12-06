@@ -238,6 +238,18 @@ class DismacNavidadServiceTest extends TestCase
             ->where('id', $form1->id)
             ->update(['updated_at' => now()->subDay()]);
         $this->assertFalse(\App\Filament\Resources\FormResource::hasDeliveredPrizeToday('99887766', $form2->id));
+
+        // CI = 0 (o 00) nunca bloquea a otros clientes con CI = 0
+        Form::create([
+            'name' => 'Cliente Sin CI 1',
+            'ci_number' => '0',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'RET',
+            'status' => 'delivered',
+            'type' => 'dismac',
+        ]);
+        $this->assertFalse(\App\Filament\Resources\FormResource::hasDeliveredPrizeToday('0'));
+        $this->assertFalse(\App\Filament\Resources\FormResource::hasDeliveredPrizeToday('00'));
     }
 
     public function test_find_by_ci_number_returns_sphere_info(): void

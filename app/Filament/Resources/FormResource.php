@@ -1345,7 +1345,7 @@ class FormResource extends Resource
     public static function hasDeliveredPrizeToday(?string $ciNumber, ?string $excludeFormId = null): bool
     {
         $ci = trim((string) $ciNumber);
-        if ($ci === '') {
+        if ($ci === '' || preg_match('/^0+$/', $ci)) {
             return false;
         }
 
