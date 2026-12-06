@@ -873,6 +873,7 @@ class FormResource extends Resource
                             ->send();
                     }),
                 static::makeChangePrizeAction(),
+                static::makeChangeEcoPickupBranchAction(),
                 Tables\Actions\Action::make('anular')
                     ->label('Anular')
                     ->icon('heroicon-o-x-circle')
@@ -1249,6 +1250,95 @@ class FormResource extends Resource
                         ->danger()
                         ->send();
                 }
+            });
+    }
+
+    public static function makeChangeEcoPickupBranchAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('cambiar_sucursal_eco')
+            ->label('Cambiar Sucursal (ECO)')
+            ->icon('heroicon-o-map-pin')
+            ->color('info')
+            ->slideOver()
+            ->modalHeading(fn (?FormModel $record) => 'Cambiar Sucursal de Recojo (ECO): '.($record?->name ?? ''))
+            ->visible(fn (?FormModel $record) => (auth()->user()?->isAdmin() ?? false)
+                && $record
+                && strtoupper((string) $record->business_unit) === 'ECO'
+                && in_array($record->status, ['registered', 'used'], true))
+            ->form(function (?FormModel $record) {
+                if (! $record) {
+                    return [];
+                }
+
+                $currentBranch = $record->pickupBranch
+                    ? "{$record->pickupBranch->name} ({$record->pickupBranch->city})"
+                    : 'Sin sucursal seleccionada';
+                $prizeName = $record->prize?->name ?? 'Sin premio asignado';
+
+                return [
+                    Placeholder::make('info_cambio_sucursal_eco')
+                        ->label('')
+                        ->content(new HtmlString("
+                            <div style='padding: 1rem; background-color: #eff6ff; border-left: 4px solid #3b82f6; border-radius: 8px; font-size: 0.92rem; margin-bottom: 8px;'>
+                                <h4 style='margin: 0 0 6px 0; font-weight: bold; color: #1e40af;'>📍 Cambio de Sucursal de Entrega (ECO)</h4>
+                                <p style='margin: 0 0 4px 0; color: #374151;'><b>👤 Cliente:</b> {$record->name} (CI: {$record->ci_number})</p>
+                                <p style='margin: 0 0 4px 0; color: #374151;'><b>🎁 Premio:</b> {$prizeName}</p>
+                                <p style='margin: 0; color: #374151;'><b>🏢 Sucursal Recojo Actual:</b> {$currentBranch}</p>
+                            </div>
+                        ")),
+                    Select::make('new_pickup_branch_id')
+                        ->label('Nueva Sucursal de Recojo (ECO)')
+                        ->options(fn () => Branch::where('channel', 'RETAIL')
+                            ->when($record->pickup_branch_id, fn (Builder $q) => $q->where('id', '!=', $record->pickup_branch_id))
+                            ->orderBy('city')
+                            ->orderBy('name')
+                            ->get()
+                            ->mapWithKeys(fn (Branch $b) => [$b->id => "{$b->name} ({$b->city})"])
+                            ->toArray())
+                        ->required()
+                        ->searchable(),
+                    Textarea::make('observations')
+                        ->label('Motivo del cambio (Opcional)')
+                        ->placeholder('Ej: Cliente solicitó cambiar de sucursal por error al elegir')
+                        ->rows(2),
+                ];
+            })
+            ->action(function (array $data, ?FormModel $record) {
+                if (! $record || ! (auth()->user()?->isAdmin() ?? false)) {
+                    return;
+                }
+
+                $newBranchId = $data['new_pickup_branch_id'] ?? null;
+                $newBranch = $newBranchId ? Branch::where('channel', 'RETAIL')->find($newBranchId) : null;
+
+                if (! $newBranch) {
+                    Notification::make()->title('Debe seleccionar una sucursal válida.')->danger()->send();
+
+                    return;
+                }
+
+                if ($record->pickup_branch_id === $newBranch->id) {
+                    Notification::make()->title('La nueva sucursal debe ser diferente a la actual.')->danger()->send();
+
+                    return;
+                }
+
+                $oldBranchName = $record->pickupBranch?->name ?? 'Sin sucursal';
+                $note = "Cambio sucursal recojo ECO (Admin): {$oldBranchName} → {$newBranch->name}";
+                if (! empty($data['observations'])) {
+                    $note .= ' — '.$data['observations'];
+                }
+
+                $record->update([
+                    'pickup_branch_id' => $newBranch->id,
+                    'observations' => $record->observations ? $record->observations."\n".$note : $note,
+                ]);
+
+                Notification::make()
+                    ->title('Sucursal de recojo actualizada')
+                    ->body("El pedido ECO ahora se recogerá en {$newBranch->name} ({$newBranch->city}).")
+                    ->success()
+                    ->send();
             });
     }
 

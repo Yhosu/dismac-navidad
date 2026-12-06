@@ -499,5 +499,63 @@ class AdminPanelTest extends TestCase
         $this->assertEquals(6, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize200->id)->value('stock'));
         $this->assertEquals(4, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize500->id)->value('stock'));
     }
+
+    public function test_admin_can_change_eco_pickup_branch(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin']);
+
+        $branchA = \App\Models\Branch::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'name' => 'Sucursal Origen ECO',
+            'city' => 'Santa Cruz',
+            'channel' => 'RETAIL',
+        ]);
+        $branchB = \App\Models\Branch::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'name' => 'Sucursal Destino ECO',
+            'city' => 'La Paz',
+            'channel' => 'RETAIL',
+        ]);
+
+        $ecoForm = \App\Models\Form::create([
+            'name' => 'Cliente ECO Cambio Sucursal',
+            'ci_number' => '88112233',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'ECO',
+            'status' => 'used',
+            'pickup_branch_id' => $branchA->id,
+            'type' => 'dismac',
+        ]);
+
+        $retForm = \App\Models\Form::create([
+            'name' => 'Cliente RET',
+            'ci_number' => '88112244',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'RET',
+            'status' => 'registered',
+            'type' => 'dismac',
+        ]);
+
+        // Subadmin no ve el botón
+        \Livewire\Livewire::actingAs($subadmin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionHidden('cambiar_sucursal_eco', $ecoForm);
+
+        // Admin lo ve solo en ECO y no en RET, y puede cambiarlo
+        \Livewire\Livewire::actingAs($admin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionHidden('cambiar_sucursal_eco', $retForm)
+            ->assertTableActionVisible('cambiar_sucursal_eco', $ecoForm)
+            ->callTableAction('cambiar_sucursal_eco', $ecoForm, [
+                'new_pickup_branch_id' => $branchB->id,
+                'observations' => 'Cliente eligió sucursal equivocada',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $fresh = $ecoForm->fresh();
+        $this->assertEquals($branchB->id, $fresh->pickup_branch_id);
+        $this->assertStringContainsString('Sucursal Destino ECO', $fresh->observations);
+    }
 }
 
