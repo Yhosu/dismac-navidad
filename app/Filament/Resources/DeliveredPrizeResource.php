@@ -142,9 +142,33 @@ class DeliveredPrizeResource extends Resource
                 ])->collapsible(),
             ])
             ->filters([
+                SelectFilter::make('business_unit')
+                    ->label('Canal')
+                    ->options([
+                        'ECO' => 'Ecommerce (ECO)',
+                        'RET' => 'Retail / PDC (RET)',
+                        'ACE' => 'ACE',
+                    ]),
+                SelectFilter::make('city')
+                    ->label('Ciudad')
+                    ->options([
+                        'Santa Cruz' => 'Santa Cruz',
+                        'Cochabamba' => 'Cochabamba',
+                        'La Paz' => 'La Paz',
+                        'El Alto' => 'El Alto',
+                        'Chuquisaca' => 'Chuquisaca',
+                        'Tarija' => 'Tarija',
+                        'Nacional' => 'Nacional',
+                    ]),
                 SelectFilter::make('branch_id')
-                    ->label('Sucursal')
+                    ->label('Sucursal Entrega / Stock')
                     ->relationship('branch', 'name')
+                    ->searchable()
+                    ->preload()
+                    ->visible(fn () => auth()->user()?->isAdmin() ?? false),
+                SelectFilter::make('pickup_branch_id')
+                    ->label('Sucursal Recojo (ECO)')
+                    ->relationship('pickupBranch', 'name')
                     ->searchable()
                     ->preload()
                     ->visible(fn () => auth()->user()?->isAdmin() ?? false),
@@ -204,13 +228,24 @@ class DeliveredPrizeResource extends Resource
                         $data = $records->map(fn (FormModel $item) => [
                             'Cliente' => $item->name,
                             'CI' => $item->ci_number,
+                            'Canal' => $item->business_unit ?? '-',
                             'Cód. Control' => $item->control_code,
                             'Esfera' => $item->sphere_color ?? '-',
                             'Premio' => $item->prize?->name ?? '-',
                             'Valor (Bs.)' => $item->prize?->amount ?? 0,
                             'Sucursal' => $item->branch?->name ?? '-',
+                            'Ciudad' => $item->branch?->city ?? '-',
+                            'Sucursal Recojo / Entrega' => $item->pickupBranch?->name ?? $item->branch?->name ?? '-',
+                            'Ciudad Recojo / Entrega' => $item->pickupBranch?->city ?? $item->branch?->city ?? '-',
                             'Asignado por' => $item->user?->name ?? 'Automático (ECO)',
-                            'Estado' => $item->status,
+                            'Estado' => match ($item->status) {
+                                'delivered' => 'Entregado',
+                                'used' => 'Canjeado / Pendiente de Recojo',
+                                'registered' => 'Registrado',
+                                'pending' => 'Pendiente de Validación',
+                                'invalidated' => 'Invalidado',
+                                default => ucfirst((string) $item->status),
+                            },
                             'Fecha Entrega' => $item->updated_at?->format('Y-m-d H:i:s'),
                         ]);
 
