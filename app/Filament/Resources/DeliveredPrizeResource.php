@@ -237,7 +237,7 @@ class DeliveredPrizeResource extends Resource
                             'Ciudad' => $item->branch?->city ?? '-',
                             'Sucursal Recojo / Entrega' => $item->pickupBranch?->name ?? $item->branch?->name ?? '-',
                             'Ciudad Recojo / Entrega' => $item->pickupBranch?->city ?? $item->branch?->city ?? '-',
-                            'Asignado por' => $item->user?->name ?? 'Automático (ECO)',
+                            'Entregado por' => $item->user?->name ?? 'Automático (ECO)',
                             'Estado' => match ($item->status) {
                                 'delivered' => 'Entregado',
                                 'used' => 'Canjeado / Pendiente de Recojo',
