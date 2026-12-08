@@ -102,6 +102,9 @@ class DailyReportService
             },
             'Sucursal                    ' => optional($form->branch)->name ?? 'No asignada',
             'Ciudad Sucursal             ' => optional($form->branch)->city ?? '-',
+            'Sucursal Recojo (ECO)       ' => $form->pickupBranch
+                ? "{$form->pickupBranch->name} ({$form->pickupBranch->city})"
+                : ($form->business_unit === 'ECO' ? 'Sin seleccionar' : '-'),
             'Código Control Venta        ' => optional($form->sale)->control_code ?? $form->control_code ?? 'N/A',
             'Asignado Por                ' => optional($form->user)->name ?? 'Automático (ECO)',
             'Observaciones               ' => $form->observations ?? '',
@@ -109,34 +112,36 @@ class DailyReportService
     }
 
     /**
-     * Generar las 3 pestañas requeridas para el Excel diario:
-     * 1. Premios Entregados (Global)
-     * 2. Resumen por Sucursal
-     * 3. Stock por Sucursal
+     * Generar las 4 pestañas requeridas para el Excel diario:
+     * 1. Premios Entregados {fecha}
+     * 2. Acumulado a la Fecha
+     * 3. Entregados por Sucursal
+     * 4. Stock por Sucursal
      */
     public function generateDailyReportSheets(?string $yesterday = null): SheetCollection
     {
         $targetDate = $yesterday ?: now()->subDay()->toDateString();
 
-        // 1. Pestaña: Premios Entregados Global (correspondiente al día anterior $targetDate)
+        // 1. Pestaña: Premios Entregados {fecha} (correspondiente al día $targetDate)
         $deliveredDay = Form::query()
             ->whereNotNull('prize_id')
             ->whereIn('status', ['delivered', 'used'])
             ->whereDate('updated_at', $targetDate)
-            ->with(['prize', 'branch', 'sale', 'user'])
+            ->with(['prize', 'branch', 'pickupBranch', 'sale', 'user'])
             ->orderBy('updated_at', 'desc')
             ->get();
 
-        // Acumulado hasta el día anterior para métricas por sucursal
+        // 2. Pestaña: Acumulado a la Fecha (total de registros hasta $targetDate)
         $deliveredGlobal = Form::query()
             ->whereNotNull('prize_id')
             ->whereIn('status', ['delivered', 'used'])
             ->whereDate('updated_at', '<=', $targetDate)
-            ->with(['prize', 'branch', 'sale', 'user'])
+            ->with(['prize', 'branch', 'pickupBranch', 'sale', 'user'])
             ->orderBy('updated_at', 'desc')
             ->get();
 
-        $globalRows = $deliveredDay->map(fn ($form) => $this->formatFormRow($form));
+        $dayRows = $deliveredDay->map(fn ($form) => $this->formatFormRow($form));
+        $accumulatedRows = $deliveredGlobal->map(fn ($form) => $this->formatFormRow($form));
 
         // 2. Pestaña: Resumen por Sucursal (Premios entregados por sucursal)
         $prizes = Prize::orderBy('amount', 'asc')->get();
@@ -185,7 +190,8 @@ class DailyReportService
         }
 
         return new SheetCollection([
-            'Premios Entregados Global' => $globalRows,
+            "Premios Entregados {$targetDate}" => $dayRows,
+            'Acumulado a la Fecha' => $accumulatedRows,
             'Entregados por Sucursal' => $byBranchRows,
             'Stock por Sucursal' => $matrixData,
         ]);

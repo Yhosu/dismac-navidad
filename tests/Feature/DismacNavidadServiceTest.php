@@ -481,15 +481,40 @@ class DismacNavidadServiceTest extends TestCase
             'prize_id' => $prize->id,
         ]);
 
+        $today = now()->toDateString();
+        $ecoUsed = Form::create([
+            'name' => 'Ganador ECO Ayer',
+            'ci_number' => '777999',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'ECO',
+            'sphere_color' => 'Plateada',
+            'sphere_tier' => 'T2',
+            'status' => 'used',
+            'branch_id' => $this->ecommerceBranch->id,
+            'pickup_branch_id' => $this->retailBranch->id,
+            'prize_id' => $prize->id,
+        ]);
+        \Illuminate\Support\Facades\DB::table('forms')
+            ->where('id', $ecoUsed->id)
+            ->update(['updated_at' => now()->subDay()]);
+
         $service = app(\App\Services\DailyReportService::class);
-        $sheets = $service->generateDailyReportSheets(now()->toDateString());
-        $sheetNames = array_keys($sheets->toArray());
+        $sheets = $service->generateDailyReportSheets($today);
+        $sheetsArray = $sheets->toArray();
+        $sheetNames = array_keys($sheetsArray);
 
         $this->assertEquals([
-            'Premios Entregados Global',
+            "Premios Entregados {$today}",
+            'Acumulado a la Fecha',
             'Entregados por Sucursal',
             'Stock por Sucursal',
         ], $sheetNames);
+
+        // Día actual: 1 registro; Acumulado: 2 registros; incluye Sucursal Recojo (ECO)
+        $this->assertCount(1, $sheetsArray["Premios Entregados {$today}"]);
+        $this->assertCount(2, $sheetsArray['Acumulado a la Fecha']);
+        $ecoRow = collect($sheetsArray['Acumulado a la Fecha'])->firstWhere('CI                          ', '777999');
+        $this->assertStringContainsString($this->retailBranch->name, $ecoRow['Sucursal Recojo (ECO)       ']);
     }
 
     public function test_get_branches_endpoint_returns_cached_retail_branches_and_filters_by_city(): void
