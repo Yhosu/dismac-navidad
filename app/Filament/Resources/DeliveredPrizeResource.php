@@ -240,7 +240,7 @@ class DeliveredPrizeResource extends Resource
                             'Entregado por' => $item->user?->name ?? 'Automático (ECO)',
                             'Estado' => match ($item->status) {
                                 'delivered' => 'Entregado',
-                                'used' => 'Canjeado / Pendiente de Recojo',
+                                'used' => 'Reventado / Pendiente de Recojo',
                                 'registered' => 'Registrado',
                                 'pending' => 'Pendiente de Validación',
                                 'invalidated' => 'Invalidado',

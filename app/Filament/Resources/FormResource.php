@@ -977,7 +977,7 @@ class FormResource extends Resource
                             'Estado' => match ($item->status) {
                                 'registered' => 'Registrado',
                                 'pending' => 'Pendiente de Validación',
-                                'used' => 'Canjeado / Pendiente de Recojo',
+                                'used' => 'Reventado / Pendiente de Recojo',
                                 'delivered' => 'Entregado',
                                 'invalidated' => 'Invalidado',
                                 default => $item->status ?? '',
