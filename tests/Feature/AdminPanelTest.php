@@ -537,15 +537,27 @@ class AdminPanelTest extends TestCase
             'type' => 'dismac',
         ]);
 
-        // Subadmin no ve el botón
+        // Subadmin no ve el botón; tampoco debe verse Asignar Premio (POS) en registros ECO sin premio
         \Livewire\Livewire::actingAs($subadmin)
             ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
             ->assertTableActionHidden('cambiar_sucursal_eco', $ecoForm);
 
-        // Admin lo ve solo en ECO y no en RET, y puede cambiarlo
+        $ecoUnopened = \App\Models\Form::create([
+            'name' => 'Cliente ECO Sin Abrir',
+            'ci_number' => '88112255',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'ECO',
+            'status' => 'registered',
+            'prize_id' => null,
+            'type' => 'dismac',
+        ]);
+
+        // Admin lo ve solo en ECO y no en RET, y puede cambiarlo; Asignar Premio (POS) oculto en ECO
         \Livewire\Livewire::actingAs($admin)
             ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
             ->assertTableActionHidden('cambiar_sucursal_eco', $retForm)
+            ->assertTableActionHidden('asignar_premio_pos', $ecoUnopened)
+            ->assertTableActionVisible('asignar_premio_pos', $retForm)
             ->assertTableActionVisible('cambiar_sucursal_eco', $ecoForm)
             ->callTableAction('cambiar_sucursal_eco', $ecoForm, [
                 'new_pickup_branch_id' => $branchB->id,

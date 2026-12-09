@@ -648,7 +648,10 @@ class FormResource extends Resource
                     ->button()
                     ->slideOver()
                     ->modalHeading(fn (?FormModel $record) => 'Asignar Premio Físico (POS): '.($record?->name ?? ''))
-                    ->visible(fn (?FormModel $record) => $record && $record->status === 'registered' && empty($record->prize_id))
+                    ->visible(fn (?FormModel $record) => $record
+                        && $record->status === 'registered'
+                        && empty($record->prize_id)
+                        && strtoupper((string) $record->business_unit) !== 'ECO')
                     ->form(function (?FormModel $record) {
                         if (! $record) {
                             return [];
