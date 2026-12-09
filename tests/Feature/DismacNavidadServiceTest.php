@@ -528,8 +528,10 @@ class DismacNavidadServiceTest extends TestCase
         // Día actual: 1 registro; Acumulado: 2 registros; incluye Sucursal Recojo (ECO)
         $this->assertCount(1, $sheetsArray["Premios Entregados {$today}"]);
         $this->assertCount(2, $sheetsArray['Acumulado a la Fecha']);
-        $ecoRow = collect($sheetsArray['Acumulado a la Fecha'])->firstWhere('CI                          ', '777999');
-        $this->assertStringContainsString($this->retailBranch->name, $ecoRow['Sucursal Recojo (ECO)       ']);
+        $ecoRow = collect($sheetsArray['Acumulado a la Fecha'])->firstWhere('CI', '777999');
+        $this->assertEquals($this->retailBranch->name, $ecoRow['Sucursal Recojo / Entrega']);
+        $this->assertEquals($this->retailBranch->city, $ecoRow['Ciudad Recojo / Entrega']);
+        $this->assertEquals('Reventado / Pendiente de Recojo', $ecoRow['Estado']);
     }
 
     public function test_get_branches_endpoint_returns_cached_retail_branches_and_filters_by_city(): void

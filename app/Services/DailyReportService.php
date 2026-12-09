@@ -76,38 +76,32 @@ class DailyReportService
     }
 
     /**
-     * Formatear fila de Form reutilizando el template predefinido.
+     * Formatear fila de Form con el mismo formato que el Excel de admin/delivered-prizes.
      */
     public function formatFormRow(Form $form): array
     {
         return [
-            'ID' => $form->id,
-            'Fecha                       ' => $form->updated_at ? $form->updated_at->format('d/m/Y') : ($form->created_at ? $form->created_at->format('d/m/Y') : ''),
-            'Hora                        ' => $form->updated_at ? $form->updated_at->format('H:i') : ($form->created_at ? $form->created_at->format('H:i') : ''),
-            'Cliente / Participante      ' => $form->name,
-            'CI                          ' => $form->ci_number,
-            'Teléfono                    ' => $form->cellphone,
-            'Ciudad                      ' => $form->city,
-            'Esfera                      ' => $form->sphere_color ? "{$form->sphere_color}".($form->sphere_tier ? " ({$form->sphere_tier})" : '') : '-',
-            'Premio                      ' => optional($form->prize)->name ?? 'S/P',
-            'Valor Premio (Bs.)          ' => (float) (optional($form->prize)->amount ?? 0),
-            'Unidad de Negocio           ' => $form->business_unit,
-            'Estado                      ' => match ($form->status) {
-                'delivered' => 'Entregado (POS)',
-                'invalidated' => 'Invalidado',
+            'Cliente' => $form->name,
+            'CI' => $form->ci_number,
+            'Canal' => $form->business_unit ?? '-',
+            'Cód. Control' => $form->control_code ?? $form->sale?->control_code ?? '-',
+            'Esfera' => $form->sphere_color ?? '-',
+            'Premio' => $form->prize?->name ?? '-',
+            'Valor (Bs.)' => $form->prize?->amount ?? 0,
+            'Sucursal' => $form->branch?->name ?? '-',
+            'Ciudad' => $form->branch?->city ?? '-',
+            'Sucursal Recojo / Entrega' => $form->pickupBranch?->name ?? $form->branch?->name ?? '-',
+            'Ciudad Recojo / Entrega' => $form->pickupBranch?->city ?? $form->branch?->city ?? '-',
+            'Entregado por' => $form->user?->name ?? 'Automático (ECO)',
+            'Estado' => match ($form->status) {
+                'delivered' => 'Entregado',
+                'used' => 'Reventado / Pendiente de Recojo',
                 'registered' => 'Registrado',
-                'pending' => 'Pendiente',
-                'used' => 'Utilizado (ECO)',
-                default => $form->status ?? '',
+                'pending' => 'Pendiente de Validación',
+                'invalidated' => 'Invalidado',
+                default => ucfirst((string) $form->status),
             },
-            'Sucursal                    ' => optional($form->branch)->name ?? 'No asignada',
-            'Ciudad Sucursal             ' => optional($form->branch)->city ?? '-',
-            'Sucursal Recojo (ECO)       ' => $form->pickupBranch
-                ? "{$form->pickupBranch->name} ({$form->pickupBranch->city})"
-                : ($form->business_unit === 'ECO' ? 'Sin seleccionar' : '-'),
-            'Código Control Venta        ' => optional($form->sale)->control_code ?? $form->control_code ?? 'N/A',
-            'Asignado Por                ' => optional($form->user)->name ?? 'Automático (ECO)',
-            'Observaciones               ' => $form->observations ?? '',
+            'Fecha Entrega' => $form->updated_at?->format('Y-m-d H:i:s'),
         ];
     }
 

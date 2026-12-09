@@ -225,29 +225,8 @@ class DeliveredPrizeResource extends Resource
                     ->color('success')
                     ->action(function ($livewire) {
                         $records = $livewire->getFilteredTableQuery()->get();
-                        $data = $records->map(fn (FormModel $item) => [
-                            'Cliente' => $item->name,
-                            'CI' => $item->ci_number,
-                            'Canal' => $item->business_unit ?? '-',
-                            'Cód. Control' => $item->control_code,
-                            'Esfera' => $item->sphere_color ?? '-',
-                            'Premio' => $item->prize?->name ?? '-',
-                            'Valor (Bs.)' => $item->prize?->amount ?? 0,
-                            'Sucursal' => $item->branch?->name ?? '-',
-                            'Ciudad' => $item->branch?->city ?? '-',
-                            'Sucursal Recojo / Entrega' => $item->pickupBranch?->name ?? $item->branch?->name ?? '-',
-                            'Ciudad Recojo / Entrega' => $item->pickupBranch?->city ?? $item->branch?->city ?? '-',
-                            'Entregado por' => $item->user?->name ?? 'Automático (ECO)',
-                            'Estado' => match ($item->status) {
-                                'delivered' => 'Entregado',
-                                'used' => 'Reventado / Pendiente de Recojo',
-                                'registered' => 'Registrado',
-                                'pending' => 'Pendiente de Validación',
-                                'invalidated' => 'Invalidado',
-                                default => ucfirst((string) $item->status),
-                            },
-                            'Fecha Entrega' => $item->updated_at?->format('Y-m-d H:i:s'),
-                        ]);
+                        $reportService = app(\App\Services\DailyReportService::class);
+                        $data = $records->map(fn (FormModel $item) => $reportService->formatFormRow($item));
 
                         return (new FastExcel($data))->download('premios_entregados_'.now()->format('Ymd_His').'.xlsx');
                     }),
