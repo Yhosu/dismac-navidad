@@ -556,6 +556,7 @@ class AdminPanelTest extends TestCase
         \Livewire\Livewire::actingAs($admin)
             ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
             ->assertTableActionHidden('cambiar_sucursal_eco', $retForm)
+            ->assertTableActionHidden('cambiar_sucursal_eco', $ecoUnopened)
             ->assertTableActionHidden('asignar_premio_pos', $ecoUnopened)
             ->assertTableActionVisible('asignar_premio_pos', $retForm)
             ->assertTableActionVisible('cambiar_sucursal_eco', $ecoForm)

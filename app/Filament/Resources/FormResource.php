@@ -1263,6 +1263,7 @@ class FormResource extends Resource
             ->visible(fn (?FormModel $record) => (auth()->user()?->isAdmin() ?? false)
                 && $record
                 && strtoupper((string) $record->business_unit) === 'ECO'
+                && filled($record->pickup_branch_id)
                 && in_array($record->status, ['registered', 'used'], true))
             ->form(function (?FormModel $record) {
                 if (! $record) {
