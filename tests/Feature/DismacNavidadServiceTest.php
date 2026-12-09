@@ -127,11 +127,11 @@ class DismacNavidadServiceTest extends TestCase
 
     public function test_ecommerce_purchase_auto_assigns_prize_within_sphere_range_and_prompts_virtual_balloon(): void
     {
-        $prize50 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 50', 50, 5);
+        $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 5);
         $prize200 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 200', 200, 5);
         $prize5000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 5000', 5000, 5);
 
-        // Plateada (T2): 3000 - 5499 -> allowed [100, 200, 500], so only $prize200 qualifies
+        // Plateada (T2) en ECO con restricción activa: solo asigna cupones 5% (0), nunca 200/5000
         $result = $this->service->registerParticipant($this->basePayload([
             'business_unit' => 'ECO',
             'total_amount' => 3500,
@@ -144,36 +144,47 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertStringContainsString('Plateada', $result['message_promotion']);
         $this->assertStringContainsString('esfera virtual', $result['message_promotion']);
 
+        // Al registrar ECO solo crea el Form en estado registered sin premio asignado todavía
         $form = Form::first();
-        $this->assertEquals($prize200->id, $form->prize_id);
-        $this->assertEquals($this->ecommerceBranch->id, $form->branch_id);
+        $this->assertNull($form->prize_id);
+        $this->assertNull($form->branch_id);
         $this->assertEquals('registered', $form->status);
 
-        // Stock decremented from 5 to 4
-        $stock200 = PrizeBranch::where('prize_id', $prize200->id)
+        $stockBeforePop = PrizeBranch::where('prize_id', $coupon->id)
             ->where('branch_id', $this->ecommerceBranch->id)
             ->value('stock');
-        $this->assertEquals(4, $stock200);
+        $this->assertEquals(5, $stockBeforePop);
 
-        // Calling markFormAsUsed (when popping virtual balloon) should NOT double-decrement stock
+        // Al reventar la esfera (markFormAsUsed), recién asigna el premio y descuenta 1 de stock
         $usedResult = $this->service->markFormAsUsed($form->id);
         $this->assertTrue($usedResult['success']);
-        $this->assertEquals('used', $form->fresh()->status);
+        $freshForm = $form->fresh();
+        $this->assertEquals('used', $freshForm->status);
+        $this->assertEquals($coupon->id, $freshForm->prize_id);
+        $this->assertEquals($this->ecommerceBranch->id, $freshForm->branch_id);
 
-        $stockAfterUsed = PrizeBranch::where('prize_id', $prize200->id)
+        $stockAfterUsed = PrizeBranch::where('prize_id', $coupon->id)
             ->where('branch_id', $this->ecommerceBranch->id)
             ->value('stock');
         $this->assertEquals(4, $stockAfterUsed);
+
+        // Un segundo intento de marcar como usado falla y no vuelve a descontar stock
+        $secondAttempt = $this->service->markFormAsUsed($form->id);
+        $this->assertFalse($secondAttempt['success']);
+        $this->assertEquals(4, PrizeBranch::where('prize_id', $coupon->id)->where('branch_id', $this->ecommerceBranch->id)->value('stock'));
     }
 
     public function test_dorada_sphere_allows_high_prizes(): void
     {
+        $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 5);
         $prize50 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 50', 50, 5);
-        $prize2000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 2000', 2000, 5);
+        $prize200 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 200', 200, 5);
+        $prize500 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 500', 500, 5);
+        $prize1000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 1000', 1000, 5);
         $prize5000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 5000', 5000, 2);
         $prize10000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 10000', 10000, 2);
 
-        // Por defecto (ECO_ALLOW_HIGH_PRIZES=false), Ecommerce no asigna 5000 ni 10000
+        // Por defecto (ECO_ALLOW_HIGH_PRIZES=false), al reventar esfera Dorada T3 en ECO solo asigna cupones 5%
         $resultDefault = $this->service->registerParticipant($this->basePayload([
             'ci_number' => '77665501',
             'control_code' => 'CTRL-DORADA-DEFAULT',
@@ -184,12 +195,15 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertEquals('Dorada', $resultDefault['sphere_color']);
         $this->assertEquals('T3', $resultDefault['sphere_tier']);
         $formDefault = Form::where('control_code', 'CTRL-DORADA-DEFAULT')->first();
-        $this->assertEquals($prize2000->id, $formDefault->prize_id);
+        $this->assertNull($formDefault->prize_id);
 
-        // Al habilitar ECO_ALLOW_HIGH_PRIZES=true, sí puede asignar 5000 y 10000
+        $this->service->markFormAsUsed($formDefault->id);
+        $this->assertEquals($coupon->id, $formDefault->fresh()->prize_id);
+
+        // Al habilitar ECO_ALLOW_HIGH_PRIZES=true, al reventar esfera sí puede asignar 10000
         config(['services.dismac.eco_allow_high_prizes' => true]);
         PrizeBranch::where('branch_id', $this->ecommerceBranch->id)
-            ->whereIn('prize_id', [$prize2000->id, $prize5000->id])
+            ->whereIn('prize_id', [$coupon->id, $prize200->id, $prize500->id, $prize1000->id, $prize5000->id])
             ->update(['stock' => 0]);
 
         $this->service->registerParticipant($this->basePayload([
@@ -200,7 +214,8 @@ class DismacNavidadServiceTest extends TestCase
         ]));
 
         $formEnabled = Form::where('control_code', 'CTRL-DORADA-ENABLED')->first();
-        $this->assertEquals($prize10000->id, $formEnabled->prize_id);
+        $this->service->markFormAsUsed($formEnabled->id);
+        $this->assertEquals($prize10000->id, $formEnabled->fresh()->prize_id);
     }
 
     public function test_daily_limit_one_participation_per_ci_per_day(): void
@@ -542,7 +557,7 @@ class DismacNavidadServiceTest extends TestCase
 
     public function test_ecommerce_winner_can_select_pickup_branch_and_retail_cannot(): void
     {
-        $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 200', 200, 5);
+        $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 5);
 
         $this->service->registerParticipant($this->basePayload([
             'ci_number' => '88776655',
@@ -553,6 +568,10 @@ class DismacNavidadServiceTest extends TestCase
 
         $ecoForm = Form::where('control_code', 'CTRL-ECO-PICKUP')->first();
         $this->assertNotNull($ecoForm);
+
+        $this->postJson('/api/mark-as-used', [
+            'id' => $ecoForm->id,
+        ])->assertStatus(200);
 
         $resp = $this->postJson('/api/select-pickup-branch', [
             'form_id' => $ecoForm->id,
@@ -619,7 +638,7 @@ class DismacNavidadServiceTest extends TestCase
 
     public function test_check_code_returns_same_prize_and_needs_pickup_branch_when_used_without_branch(): void
     {
-        $prize = $this->createPrizeWithStock($this->ecommerceBranch, 'Vale Bs 200', 200, 5);
+        $prize = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 5);
 
         $this->service->registerParticipant($this->basePayload([
             'ci_number' => '66554433',
@@ -742,45 +761,53 @@ class DismacNavidadServiceTest extends TestCase
     {
         $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 500);
 
-        // Roja (T1): 2000 Bs -> puede asignar el cupón 5%
+        // Roja (T1): 2000 Bs -> al reventar la esfera asigna el cupón 5%
         $this->service->registerParticipant($this->basePayload([
             'ci_number' => '33221100',
             'business_unit' => 'ECO',
             'total_amount' => 2000,
             'control_code' => 'CTRL-ROJA-COUPON',
         ]));
-        $this->assertEquals($coupon->id, Form::where('control_code', 'CTRL-ROJA-COUPON')->first()->prize_id);
+        $fRoja = Form::where('control_code', 'CTRL-ROJA-COUPON')->first();
+        $this->service->markFormAsUsed($fRoja->id);
+        $this->assertEquals($coupon->id, $fRoja->fresh()->prize_id);
 
-        // Plateada (T2): 3500 Bs -> también puede asignar el cupón 5%
+        // Plateada (T2): 3500 Bs -> al reventar la esfera también asigna el cupón 5%
         $this->service->registerParticipant($this->basePayload([
             'ci_number' => '33221101',
             'business_unit' => 'ECO',
             'total_amount' => 3500,
             'control_code' => 'CTRL-PLATEADA-COUPON',
         ]));
-        $this->assertEquals($coupon->id, Form::where('control_code', 'CTRL-PLATEADA-COUPON')->first()->prize_id);
+        $fPlateada = Form::where('control_code', 'CTRL-PLATEADA-COUPON')->first();
+        $this->service->markFormAsUsed($fPlateada->id);
+        $this->assertEquals($coupon->id, $fPlateada->fresh()->prize_id);
 
-        // Dorada (T3): 6500 Bs -> también puede asignar el cupón 5%
+        // Dorada (T3): 6500 Bs -> al reventar la esfera también asigna el cupón 5%
         $this->service->registerParticipant($this->basePayload([
             'ci_number' => '33221102',
             'business_unit' => 'ECO',
             'total_amount' => 6500,
             'control_code' => 'CTRL-DORADA-COUPON',
         ]));
-        $this->assertEquals($coupon->id, Form::where('control_code', 'CTRL-DORADA-COUPON')->first()->prize_id);
+        $fDorada = Form::where('control_code', 'CTRL-DORADA-COUPON')->first();
+        $this->service->markFormAsUsed($fDorada->id);
+        $this->assertEquals($coupon->id, $fDorada->fresh()->prize_id);
 
-        // Con premio monetario en stock, la probabilidad del cupón 5% debe rondar el 40%
-        $monetary = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 500);
+        // En T1 (2000 Bs) con premio monetario de 100 Bs en stock, la probabilidad del cupón 5% debe rondar el 60%
+        $monetary = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 100 Bs', 100, 500);
         $couponCount = 0;
         $runs = 150;
         for ($i = 0; $i < $runs; $i++) {
-            $res = $this->service->registerParticipant($this->basePayload([
+            $this->service->registerParticipant($this->basePayload([
                 'ci_number' => '4400'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
                 'business_unit' => 'ECO',
-                'total_amount' => 3500,
+                'total_amount' => 2000,
                 'control_code' => 'CTRL-PROB-'.$i,
             ]));
-            $assignedPrizeId = Form::where('control_code', 'CTRL-PROB-'.$i)->value('prize_id');
+            $probForm = Form::where('control_code', 'CTRL-PROB-'.$i)->first();
+            $this->service->markFormAsUsed($probForm->id);
+            $assignedPrizeId = $probForm->fresh()->prize_id;
             $this->assertContains($assignedPrizeId, [$coupon->id, $monetary->id]);
             if ($assignedPrizeId === $coupon->id) {
                 $couponCount++;
@@ -814,7 +841,8 @@ class DismacNavidadServiceTest extends TestCase
 
     public function test_backfill_missing_daily_limit_forms_only_recovers_skipped_sales(): void
     {
-        $prize200 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 10);
+        $coupon = $this->createPrizeWithStock($this->ecommerceBranch, 'Cupón de Ahorro 5%', 0, 10);
+        $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 10);
 
         // 1. Primera compra del CI 66554433 (genera Sale + Form)
         $this->service->registerParticipant($this->basePayload([
@@ -867,35 +895,43 @@ class DismacNavidadServiceTest extends TestCase
         $this->assertNotNull($recoveredForm);
         $this->assertEquals('Plateada', $recoveredForm->sphere_color);
         $this->assertEquals('T2', $recoveredForm->sphere_tier);
-        $this->assertEquals($prize200->id, $recoveredForm->prize_id);
+        $this->assertNull($recoveredForm->prize_id);
+
+        // Al reventar la esfera del formulario recuperado, recién asigna el premio ECO
+        $this->service->markFormAsUsed($recoveredForm->id);
+        $this->assertEquals($coupon->id, $recoveredForm->fresh()->prize_id);
 
         // Re-ejecutar es idempotente (0 nuevos)
         $secondRun = $this->service->backfillMissingDailyLimitForms(false);
         $this->assertEquals(0, $secondRun['created']);
     }
 
-    public function test_weighted_monetary_prizes_favor_lower_denominations_in_t3(): void
+    public function test_weighted_monetary_prizes_favor_lower_denominations_in_t1_and_block_200_500_1000_in_eco(): void
     {
-        $p200 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 500);
-        $p500 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 500 Bs', 500, 500);
-        $p1000 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 1000 Bs', 1000, 500);
+        $p50 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 50 Bs', 50, 500);
+        $p100 = $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 100 Bs', 100, 500);
+        $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 200 Bs', 200, 500);
+        $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 500 Bs', 500, 500);
+        $this->createPrizeWithStock($this->ecommerceBranch, 'Premio 1000 Bs', 1000, 500);
 
-        $counts = [$p200->id => 0, $p500->id => 0, $p1000->id => 0];
-        $runs = 150;
+        $counts = [$p50->id => 0, $p100->id => 0];
+        $runs = 100;
 
         for ($i = 0; $i < $runs; $i++) {
             $this->service->registerParticipant($this->basePayload([
                 'ci_number' => '5500'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
                 'business_unit' => 'ECO',
-                'total_amount' => 6500,
+                'total_amount' => 2000,
                 'control_code' => 'CTRL-WEIGHT-'.$i,
             ]));
-            $prizeId = Form::where('control_code', 'CTRL-WEIGHT-'.$i)->value('prize_id');
+            $wForm = Form::where('control_code', 'CTRL-WEIGHT-'.$i)->first();
+            $this->service->markFormAsUsed($wForm->id);
+            $prizeId = $wForm->fresh()->prize_id;
+            $this->assertContains($prizeId, [$p50->id, $p100->id]);
             $counts[$prizeId] = ($counts[$prizeId] ?? 0) + 1;
         }
 
-        // Con pesos 60% (200) / 35% (500) / 5% (1000), Bs 200 debe salir mucho más que Bs 1000
-        $this->assertGreaterThan($counts[$p1000->id], $counts[$p200->id]);
-        $this->assertLessThanOrEqual(25, $counts[$p1000->id]);
+        // Con pesos 90% (50) / 10% (100), Bs 50 debe salir mucho más que Bs 100
+        $this->assertGreaterThan($counts[$p100->id], $counts[$p50->id]);
     }
 }

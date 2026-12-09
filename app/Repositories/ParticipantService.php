@@ -456,16 +456,6 @@ class ParticipantService implements ParticipantServiceInteface
             'type' => 'dismac',
         ]);
 
-        if ($businessUnit === 'ECO') {
-            $allocation = $this->assignRandomEcommercePrize($form->id);
-            if (! empty($allocation['prize_id'])) {
-                $form->update([
-                    'branch_id' => $allocation['branch_id'],
-                    'prize_id' => $allocation['prize_id'],
-                ]);
-            }
-        }
-
         $participationsQuantity = 1;
         $validCoupons[] = [
             'participant_id' => $participant->id,
@@ -531,14 +521,14 @@ class ParticipantService implements ParticipantServiceInteface
     {
         $sphere = $this->resolveSphereForForm($form);
 
+        if (strtoupper((string) $form->business_unit) === 'ECO' && ! config('services.dismac.eco_allow_high_prizes', false)) {
+            return ($sphere['tier'] ?? null) === 'T1' ? [0, 50, 100] : [0];
+        }
+
         if ($sphere) {
-            $values = $sphere['allowed_values'] !== null
+            return $sphere['allowed_values'] !== null
                 ? $sphere['allowed_values']
                 : [200, 250, 300, 500, 1000, 2000, 3000, 5000, 10000];
-
-            return (strtoupper((string) $form->business_unit) === 'ECO' && ! config('services.dismac.eco_allow_high_prizes', false))
-                ? array_values(array_diff($values, [5000, 10000]))
-                : $values;
         }
 
         // Si no tiene esfera definida (ej. mercado informal o legado), todos los premios disponibles
@@ -657,7 +647,8 @@ class ParticipantService implements ParticipantServiceInteface
                 $this->applySpherePrizeFilter($query, $sphere);
 
                 if (! $allowHighPrizes) {
-                    $query->whereNotIn('amount', [5000, 10000]);
+                    $allowedEcoAmounts = ($sphere['tier'] ?? null) === 'T1' ? [0, 50, 100] : [0];
+                    $query->whereIn('amount', $allowedEcoAmounts);
                 }
             })
             ->lockForUpdate()
@@ -720,6 +711,30 @@ class ParticipantService implements ParticipantServiceInteface
                 'prize' => $form->prize,
                 'assigned_code' => $form->assignedCode,
                 'already_assigned' => true,
+            ];
+        }
+
+        if (strtoupper((string) $form->business_unit) === 'ECO') {
+            $allocation = $this->assignRandomEcommercePrize($form->id);
+            if (empty($allocation['prize_id'])) {
+                return [
+                    'success' => false,
+                    'message' => 'No hay stock disponible.',
+                    'branch_id' => $allocation['branch_id'],
+                    'prize_id' => null,
+                    'code_id' => null,
+                ];
+            }
+
+            $prize = Prize::find($allocation['prize_id']);
+
+            return [
+                'success' => true,
+                'branch_id' => $allocation['branch_id'],
+                'prize_id' => $allocation['prize_id'],
+                'code_id' => null,
+                'prize' => $prize,
+                'assigned_code' => null,
             ];
         }
 
@@ -993,56 +1008,64 @@ class ParticipantService implements ParticipantServiceInteface
      */
     public function markFormAsUsed(string $formId, ?string $controlCode = null): array
     {
-        $form = Form::where('id', $formId)->first();
-
-        if (! $form) {
-            return [
-                'success' => false,
-                'status_code' => 404,
-                'message' => 'Formulario no encontrado.',
-                'errors' => ['No se encontró ningún registro con el identificador UUID proporcionado.'],
-                'data' => (object) [],
-            ];
-        }
-
-        if ($form->status === 'used') {
-            return [
-                'success' => false,
-                'status_code' => 400,
-                'message' => 'El formulario ya ha sido utilizado.',
-                'errors' => ['Este intento ya fue utilizado previamente.'],
-                'data' => [
-                    'id' => $form->id,
-                    'status' => $form->status,
-                ],
-            ];
-        }
-
-        if ($form->status !== 'registered') {
-            return [
-                'success' => false,
-                'status_code' => 400,
-                'message' => 'Estado de formulario no válido.',
-                'errors' => ["No se puede marcar como utilizado un formulario con estado '{$form->status}'."],
-                'data' => [
-                    'id' => $form->id,
-                    'status' => $form->status,
-                ],
-            ];
-        }
-
-        if (! empty($controlCode) && ! empty($form->control_code) && $form->control_code !== $controlCode) {
-            return [
-                'success' => false,
-                'status_code' => 400,
-                'message' => 'El código de control no coincide.',
-                'errors' => ['El código de control enviado no coincide con el formulario.'],
-                'data' => (object) [],
-            ];
-        }
-
         DB::beginTransaction();
         try {
+            $form = Form::where('id', $formId)->lockForUpdate()->first();
+
+            if (! $form) {
+                DB::rollBack();
+
+                return [
+                    'success' => false,
+                    'status_code' => 404,
+                    'message' => 'Formulario no encontrado.',
+                    'errors' => ['No se encontró ningún registro con el identificador UUID proporcionado.'],
+                    'data' => (object) [],
+                ];
+            }
+
+            if ($form->status === 'used') {
+                DB::rollBack();
+
+                return [
+                    'success' => false,
+                    'status_code' => 400,
+                    'message' => 'El formulario ya ha sido utilizado.',
+                    'errors' => ['Este intento ya fue utilizado previamente.'],
+                    'data' => [
+                        'id' => $form->id,
+                        'status' => $form->status,
+                    ],
+                ];
+            }
+
+            if ($form->status !== 'registered') {
+                DB::rollBack();
+
+                return [
+                    'success' => false,
+                    'status_code' => 400,
+                    'message' => 'Estado de formulario no válido.',
+                    'errors' => ["No se puede marcar como utilizado un formulario con estado '{$form->status}'."],
+                    'data' => [
+                        'id' => $form->id,
+                        'status' => $form->status,
+                    ],
+                ];
+            }
+
+            if (! empty($controlCode) && ! empty($form->control_code) && $form->control_code !== $controlCode) {
+                DB::rollBack();
+
+                return [
+                    'success' => false,
+                    'status_code' => 400,
+                    'message' => 'El código de control no coincide.',
+                    'errors' => ['El código de control enviado no coincide con el formulario.'],
+                    'data' => (object) [],
+                ];
+            }
+
             $prizeAllocation = $this->assignRandomPrizeByForm($form);
 
             if (! ($prizeAllocation['success'] ?? false)) {
@@ -1559,16 +1582,6 @@ class ParticipantService implements ParticipantServiceInteface
                     'user_id' => null,
                     'type' => 'dismac',
                 ]);
-
-                if ($businessUnit === 'ECO') {
-                    $allocation = $this->assignRandomEcommercePrize($form->id);
-                    if (! empty($allocation['prize_id'])) {
-                        $form->update([
-                            'branch_id' => $allocation['branch_id'],
-                            'prize_id' => $allocation['prize_id'],
-                        ]);
-                    }
-                }
             });
 
             $created++;
