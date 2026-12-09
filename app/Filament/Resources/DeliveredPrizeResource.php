@@ -203,6 +203,7 @@ class DeliveredPrizeResource extends Resource
             ])
             ->actions([
                 FormResource::makeChangePrizeAction(),
+                FormResource::makeCancelFormAction(),
                 Tables\Actions\Action::make('ver_factura')
                     ->label('Ver Factura')
                     ->icon('heroicon-o-document-magnifying-glass')

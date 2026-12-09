@@ -570,5 +570,57 @@ class AdminPanelTest extends TestCase
         $this->assertEquals($branchB->id, $fresh->pickup_branch_id);
         $this->assertStringContainsString('Sucursal Destino ECO', $fresh->observations);
     }
+
+    public function test_only_admin_can_cancel_delivered_form_and_restores_stock(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin']);
+
+        $branch = \App\Models\Branch::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'name' => 'Sucursal Anulacion Entregado',
+            'city' => 'Santa Cruz',
+            'channel' => 'RETAIL',
+        ]);
+
+        $prize = \App\Models\Prize::create(['name' => 'Premio 100 Bs', 'amount' => 100, 'active' => true]);
+        \App\Models\PrizeStockHistory::create(['prize_id' => $prize->id, 'branch_id' => $branch->id, 'quantity' => 5, 'type' => 'addition']);
+
+        $deliveredForm = \App\Models\Form::create([
+            'name' => 'Cliente Entregado Anular',
+            'ci_number' => '77998811',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'RET',
+            'status' => 'delivered',
+            'branch_id' => $branch->id,
+            'prize_id' => $prize->id,
+            'type' => 'dismac',
+        ]);
+        \App\Models\PrizeStockHistory::create([
+            'prize_id' => $prize->id,
+            'branch_id' => $branch->id,
+            'quantity' => -1,
+            'type' => 'subtraction',
+            'form_id' => $deliveredForm->id,
+        ]);
+
+        // Stock actual = 4; Subadmin no ve Anular en un formulario delivered
+        \Livewire\Livewire::actingAs($subadmin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionHidden('anular', $deliveredForm);
+
+        // Admin sí ve Anular y al ejecutarlo lo invalida y devuelve +1 al stock (4 -> 5)
+        \Livewire\Livewire::actingAs($admin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionVisible('anular', $deliveredForm)
+            ->callTableAction('anular', $deliveredForm, [
+                'invalidation_reason' => 'Anulado por error de entrega',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertEquals('invalidated', $deliveredForm->fresh()->status);
+        $this->assertEquals('Anulado por error de entrega', $deliveredForm->fresh()->invalidation_reason);
+        $this->assertEquals(5, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize->id)->value('stock'));
+    }
 }
 

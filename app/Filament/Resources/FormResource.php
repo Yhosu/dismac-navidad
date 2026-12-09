@@ -877,90 +877,7 @@ class FormResource extends Resource
                     }),
                 static::makeChangePrizeAction(),
                 static::makeChangeEcoPickupBranchAction(),
-                Tables\Actions\Action::make('anular')
-                    ->label('Anular')
-                    ->icon('heroicon-o-x-circle')
-                    ->color('danger')
-                    ->slideOver()
-                    ->modalHeading('Anulación de Formulario / Premio')
-                    ->modalDescription('Importante: Si este formulario ya tenía un premio asignado, el sistema devolverá automáticamente +1 al stock de ese premio. No es necesario agregarlo manualmente en la Matriz de Stock.')
-                    ->visible(fn (?FormModel $record) => $record && in_array($record->status, ['registered', 'used', 'pending']))
-                    ->form([
-                        Textarea::make('invalidation_reason')
-                            ->label('Motivo de la anulación')
-                            ->required()
-                            ->placeholder('Escriba el motivo detallado de la anulación aquí...'),
-                    ])
-                    ->action(function (array $data, FormModel $record) {
-                        DB::transaction(function () use ($record, $data) {
-                            $freshRecord = FormModel::where('id', $record->id)->lockForUpdate()->first();
-                            if (! $freshRecord || in_array($freshRecord->status, ['invalidated', 'delivered'])) {
-                                return;
-                            }
-
-                            $previousStatus = $freshRecord->status;
-                            $alreadyRestored = PrizeStockHistory::where('form_id', $freshRecord->id)
-                                ->where('prize_id', $freshRecord->prize_id)
-                                ->where('type', 'addition')
-                                ->where('description', 'like', 'Anulación de premio%')
-                                ->exists();
-
-                            $assignedCode = $freshRecord->assignedCode 
-                                ?: ($freshRecord->code_id ? \App\Models\Code::find($freshRecord->code_id) : null);
-
-                            $observations = $freshRecord->observations;
-                            if ($assignedCode) {
-                                $releaseNote = "[Cupón Dismac {$assignedCode->code} liberado tras anulación]";
-                                $observations = $observations ? "{$observations}\n{$releaseNote}" : $releaseNote;
-                            }
-
-                            $freshRecord->update([
-                                'status' => 'invalidated',
-                                'invalidation_reason' => $data['invalidation_reason'],
-                                'observations' => $observations,
-                                'user_id' => auth()->id(),
-                            ]);
-
-                            $wasSubtracted = PrizeStockHistory::where('form_id', $freshRecord->id)
-                                ->where('type', 'subtraction')
-                                ->exists();
-
-                            // Si tenía premio, sucursal, consumió stock y no se ha repuesto antes:
-                            if ($freshRecord->prize_id && $freshRecord->branch_id && ($previousStatus === 'used' || $wasSubtracted) && ! $alreadyRestored) {
-                                PrizeStockHistory::create([
-                                    'prize_id' => $freshRecord->prize_id,
-                                    'branch_id' => $freshRecord->branch_id,
-                                    'quantity' => 1,
-                                    'type' => 'addition',
-                                    'form_id' => $freshRecord->id,
-                                    'user_id' => auth()->id(),
-                                    'description' => 'Anulación de premio - Reposición de stock'.($assignedCode ? " (Cupón {$assignedCode->code} liberado)" : ''),
-                                ]);
-
-                                // Si es tipo Dismac y tenía cupón asignado, liberarlo en la tabla codes
-                                if ($assignedCode && ($assignedCode->is_used || $assignedCode->status === 'used')) {
-                                    $assignedCode->update([
-                                        'is_used' => false,
-                                        'status' => 'available',
-                                        'used_at' => null,
-                                        'form_id' => null,
-                                    ]);
-                                }
-
-                                Notification::make()
-                                    ->title('Formulario Anulado')
-                                    ->body('Se ha invalidado el formulario, repuesto el stock del premio'.($assignedCode ? ' y liberado el cupón Dismac.' : '.'))
-                                    ->success()
-                                    ->send();
-                            } else {
-                                Notification::make()
-                                    ->title('Formulario Anulado')
-                                    ->body('Se ha invalidado el formulario.')
-                                    ->warning()
-                                    ->send();
-                            }
-                        });
-                    }),
+                static::makeCancelFormAction(),
             ])
             ->headerActions([
                 Tables\Actions\Action::make('export')
@@ -1339,6 +1256,107 @@ class FormResource extends Resource
                     ->body("El pedido ECO ahora se recogerá en {$newBranch->name} ({$newBranch->city}).")
                     ->success()
                     ->send();
+            });
+    }
+
+    public static function makeCancelFormAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('anular')
+            ->label('Anular')
+            ->icon('heroicon-o-x-circle')
+            ->color('danger')
+            ->slideOver()
+            ->modalHeading('Anulación de Formulario / Premio')
+            ->modalDescription('Importante: Si este formulario ya tenía un premio asignado, el sistema devolverá automáticamente +1 al stock de ese premio. No es necesario agregarlo manualmente en la Matriz de Stock.')
+            ->visible(fn (?FormModel $record) => $record && (
+                in_array($record->status, ['registered', 'used', 'pending'], true)
+                || ($record->status === 'delivered' && (auth()->user()?->isAdmin() ?? false))
+            ))
+            ->form([
+                Textarea::make('invalidation_reason')
+                    ->label('Motivo de la anulación')
+                    ->required()
+                    ->placeholder('Escriba el motivo detallado de la anulación aquí...'),
+            ])
+            ->action(function (array $data, ?FormModel $record) {
+                if (! $record) {
+                    return;
+                }
+
+                DB::transaction(function () use ($record, $data) {
+                    $freshRecord = FormModel::where('id', $record->id)->lockForUpdate()->first();
+                    if (! $freshRecord || $freshRecord->status === 'invalidated') {
+                        return;
+                    }
+
+                    if ($freshRecord->status === 'delivered' && ! (auth()->user()?->isAdmin() ?? false)) {
+                        return;
+                    }
+
+                    $previousStatus = $freshRecord->status;
+                    $alreadyRestored = PrizeStockHistory::where('form_id', $freshRecord->id)
+                        ->where('prize_id', $freshRecord->prize_id)
+                        ->where('type', 'addition')
+                        ->where('description', 'like', 'Anulación de premio%')
+                        ->exists();
+
+                    $assignedCode = $freshRecord->assignedCode
+                        ?: ($freshRecord->code_id ? \App\Models\Code::find($freshRecord->code_id) : null);
+
+                    $observations = $freshRecord->observations;
+                    if ($assignedCode) {
+                        $releaseNote = "[Cupón Dismac {$assignedCode->code} liberado tras anulación]";
+                        $observations = $observations ? "{$observations}\n{$releaseNote}" : $releaseNote;
+                    }
+
+                    $freshRecord->update([
+                        'status' => 'invalidated',
+                        'invalidation_reason' => $data['invalidation_reason'],
+                        'observations' => $observations,
+                        'user_id' => auth()->id(),
+                    ]);
+
+                    $wasSubtracted = PrizeStockHistory::where('form_id', $freshRecord->id)
+                        ->where('type', 'subtraction')
+                        ->exists();
+
+                    $stockBranchId = static::resolveStockBranchId($freshRecord);
+
+                    // Si tenía premio, sucursal, consumió stock y no se ha repuesto antes:
+                    if ($freshRecord->prize_id && $stockBranchId && (in_array($previousStatus, ['used', 'delivered'], true) || $wasSubtracted) && ! $alreadyRestored) {
+                        PrizeStockHistory::create([
+                            'prize_id' => $freshRecord->prize_id,
+                            'branch_id' => $stockBranchId,
+                            'quantity' => 1,
+                            'type' => 'addition',
+                            'form_id' => $freshRecord->id,
+                            'user_id' => auth()->id(),
+                            'description' => 'Anulación de premio - Reposición de stock'.($assignedCode ? " (Cupón {$assignedCode->code} liberado)" : ''),
+                        ]);
+
+                        // Si es tipo Dismac y tenía cupón asignado, liberarlo en la tabla codes
+                        if ($assignedCode && ($assignedCode->is_used || $assignedCode->status === 'used')) {
+                            $assignedCode->update([
+                                'is_used' => false,
+                                'status' => 'available',
+                                'used_at' => null,
+                                'form_id' => null,
+                            ]);
+                        }
+
+                        Notification::make()
+                            ->title('Formulario Anulado')
+                            ->body('Se ha invalidado el formulario, repuesto el stock del premio'.($assignedCode ? ' y liberado el cupón Dismac.' : '.'))
+                            ->success()
+                            ->send();
+                    } else {
+                        Notification::make()
+                            ->title('Formulario Anulado')
+                            ->body('Se ha invalidado el formulario.')
+                            ->warning()
+                            ->send();
+                    }
+                });
             });
     }
 
