@@ -972,19 +972,12 @@ class FormResource extends Resource
                             'CI' => $item->ci_number,
                             'Teléfono' => $item->cellphone,
                             'Ciudad' => $item->city,
-                            'Código Cupón' => $item->code,
-                            'Cupón Dismac Asignado' => $item->assignedCode?->code ?? '',
-                            'Valor Cupón Dismac (Bs)' => $item->assignedCode?->value ?? '',
                             'Código Control' => $item->control_code ?? $item->sale?->control_code ?? '',
-                            'Tipo' => match ($item->type) {
-                                'dismac' => 'Dismac',
-                                'informal-market' => 'Mercado Informal',
-                                default => $item->type ?? '',
-                            },
+                            'Esfera' => $item->sphere_color ? "{$item->sphere_color}".($item->sphere_tier ? " ({$item->sphere_tier})" : '') : '-',
                             'Estado' => match ($item->status) {
                                 'registered' => 'Registrado',
-                                'pending' => 'Pendiente',
-                                'used' => 'Utilizado (ECO)',
+                                'pending' => 'Pendiente de Validación',
+                                'used' => 'Canjeado / Pendiente de Recojo',
                                 'delivered' => 'Entregado',
                                 'invalidated' => 'Invalidado',
                                 default => $item->status ?? '',
@@ -992,6 +985,9 @@ class FormResource extends Resource
                             'Premio' => $item->prize?->name ?? 'Sin asignar',
                             'Valor Premio (Bs)' => $item->prize?->amount ?? 0,
                             'Sucursal' => $item->branch?->name ?? 'Sin asignar',
+                            'Sucursal de Recojo' => $item->pickupBranch
+                                ? "{$item->pickupBranch->name} ({$item->pickupBranch->city})"
+                                : ($item->business_unit === 'ECO' ? 'Sin seleccionar' : '-'),
                             'Canal UDN' => $item->business_unit ?? '',
                             'Factura / Comprobante' => $item->invoice_view_url ?? '',
                             'Comprobante Voucher' => $item->voucher_view_url ?? '',
