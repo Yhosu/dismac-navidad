@@ -199,13 +199,20 @@ class ParticipantService implements ParticipantServiceInteface
 
         $checkInvalidParticipant = InvalidParticipant::where('ci_number', trim($ciNumber))->first();
         if ($checkInvalidParticipant) {
-            try {
-                \Illuminate\Support\Facades\Mail::to([
-                    'josuandroidg7@gmail.com',
-                    'hernan@gooncomunicacion.com',
-                ])->send(new \App\Mail\InvalidParticipantAlertMail($data));
-            } catch (\Throwable $e) {
-                Log::warning('No se pudo enviar alerta de participante inválido: '.$e->getMessage());
+            $attemptAmount = (float) ($data['total_amount'] ?? 0);
+            if ($attemptAmount <= 0 && ! empty($data['sale_items']) && is_array($data['sale_items'])) {
+                $attemptAmount = (float) collect($data['sale_items'])->sum('amount');
+            }
+
+            if ($attemptAmount >= 1500) {
+                try {
+                    \Illuminate\Support\Facades\Mail::to([
+                        'josuandroidg7@gmail.com',
+                        'hernan@gooncomunicacion.com',
+                    ])->send(new \App\Mail\InvalidParticipantAlertMail($data));
+                } catch (\Throwable $e) {
+                    Log::warning('No se pudo enviar alerta de participante inválido: '.$e->getMessage());
+                }
             }
 
             abort(400, 'Este participante no puede participar de esta promoción.');
