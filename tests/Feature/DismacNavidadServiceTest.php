@@ -757,6 +757,15 @@ class DismacNavidadServiceTest extends TestCase
             'control_code' => 'CTRL-CI-9DIGITS',
         ]));
         $this->assertEquals(1, $ok9['total_attempts']);
+
+        // 5. Apellido real "Camara de ..." no debe ser bloqueado por regla de Cámara de Comercio
+        $okCamara = $this->service->registerParticipant($this->basePayload([
+            'name' => 'LUCILA CAMARA DE OROS',
+            'document_type' => 'CI',
+            'ci_number' => '1588540',
+            'control_code' => 'CTRL-CAMARA-DE-OROS',
+        ]));
+        $this->assertEquals(1, $okCamara['total_attempts']);
     }
 
     public function test_coupon_5_percent_prizes_apply_to_all_spheres_with_60_percent_probability(): void
