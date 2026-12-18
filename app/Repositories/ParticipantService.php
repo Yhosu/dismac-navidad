@@ -44,18 +44,6 @@ class ParticipantService implements ParticipantServiceInteface
     }
     
 
-    public function isUnipersonalOrNitDocument(string $ciNumber): bool
-    {
-        $digitsOnly = preg_replace('/\D/', '', trim($ciNumber));
-
-        if (strlen($digitsOnly) >= 10) {
-            return true;
-        }
-
-        // NIT de persona jurídica antiguo de 9 dígitos terminado en 02X (ej. 172762026)
-        return strlen($digitsOnly) === 9 && (bool) preg_match('/02[0-9]$/', $digitsOnly);
-    }
-
     public function isLegalEntityName(?string $name): bool
     {
         $raw = trim((string) $name);
@@ -187,12 +175,6 @@ class ParticipantService implements ParticipantServiceInteface
         \Log::info('data', ['data' => $data]);
         $ciNumber = $data['ci_number'];
         $name = $data['name'] ?? null;
-
-        abort_if(
-            $this->isUnipersonalOrNitDocument((string) $ciNumber),
-            400,
-            'Los documentos NIT o de empresas unipersonales/jurídicas no pueden participar en esta promoción.'
-        );
 
         abort_if(
             $this->isLegalEntityName($name),
@@ -1509,7 +1491,7 @@ class ParticipantService implements ParticipantServiceInteface
             }
 
             $ci = trim((string) $participant->ci_number);
-            if ($ci === '' || $this->isUnipersonalOrNitDocument($ci) || $this->isLegalEntityName($sale->name ?: $participant->name)) {
+            if ($ci === '' || $this->isLegalEntityName($sale->name ?: $participant->name)) {
                 $skipped++;
 
                 continue;
