@@ -877,6 +877,7 @@ class FormResource extends Resource
                     }),
                 static::makeChangePrizeAction(),
                 static::makeChangeEcoPickupBranchAction(),
+                static::makeResetDeliveryAction(),
                 static::makeCancelFormAction(),
             ])
             ->headerActions([
@@ -1254,6 +1255,89 @@ class FormResource extends Resource
                 Notification::make()
                     ->title('Sucursal de recojo actualizada')
                     ->body("El pedido ECO ahora se recogerá en {$newBranch->name} ({$newBranch->city}).")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    public static function makeResetDeliveryAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('reset_delivery')
+            ->label('Resetear Entrega')
+            ->icon('heroicon-o-arrow-uturn-left')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Resetear Entrega y Premio')
+            ->modalDescription('Esta acción dejará el formulario sin sucursal de entrega y sin premio (estado Registrado), manteniendo su color y nivel de esfera intactos para que un PDC pueda asignarlo nuevamente. Si ya tenía premio entregado, repondrá +1 al stock.')
+            ->visible(fn (?FormModel $record) => (auth()->user()?->isAdmin() ?? false)
+                && $record
+                && strtoupper((string) $record->business_unit) !== 'ECO'
+                && (
+                    $record->status !== 'registered'
+                    || $record->prize_id !== null
+                    || $record->branch_id !== null
+                    || $record->user_id !== null
+                ))
+            ->action(function (?FormModel $record) {
+                if (! $record || ! (auth()->user()?->isAdmin() ?? false)) {
+                    return;
+                }
+
+                DB::transaction(function () use ($record) {
+                    $freshRecord = FormModel::where('id', $record->id)->lockForUpdate()->first();
+                    if (! $freshRecord || strtoupper((string) $freshRecord->business_unit) === 'ECO') {
+                        return;
+                    }
+
+                    $previousStatus = $freshRecord->status;
+                    $assignedCode = $freshRecord->assignedCode
+                        ?: ($freshRecord->code_id ? \App\Models\Code::find($freshRecord->code_id) : null);
+
+                    $wasSubtracted = PrizeStockHistory::where('form_id', $freshRecord->id)
+                        ->where('type', 'subtraction')
+                        ->exists();
+
+                    $alreadyRestored = PrizeStockHistory::where('form_id', $freshRecord->id)
+                        ->where('prize_id', $freshRecord->prize_id)
+                        ->where('type', 'addition')
+                        ->exists();
+
+                    $stockBranchId = static::resolveStockBranchId($freshRecord);
+
+                    if ($freshRecord->prize_id && $stockBranchId && (in_array($previousStatus, ['used', 'delivered'], true) || $wasSubtracted) && ! $alreadyRestored) {
+                        $prizeBranch = \App\Models\PrizeBranch::firstOrCreate([
+                            'prize_id' => $freshRecord->prize_id,
+                            'branch_id' => $stockBranchId,
+                        ]);
+                        $prizeBranch->increment('stock', 1);
+                    }
+
+                    // Limpiar historial de stock de este form para permitir nueva asignación sin bloqueo
+                    PrizeStockHistory::where('form_id', $freshRecord->id)->delete();
+
+                    if ($assignedCode && ($assignedCode->is_used || $assignedCode->status === 'used')) {
+                        $assignedCode->update([
+                            'is_used' => false,
+                            'status' => 'available',
+                            'used_at' => null,
+                            'form_id' => null,
+                        ]);
+                    }
+
+                    $freshRecord->update([
+                        'status' => 'registered',
+                        'prize_id' => null,
+                        'code_id' => null,
+                        'user_id' => null,
+                        'branch_id' => null,
+                        'voucher' => null,
+                        'is_scratched' => false,
+                    ]);
+                });
+
+                Notification::make()
+                    ->title('Entrega Reseteada')
+                    ->body('El formulario volvió a estado Registrado conservando su esfera, sin sucursal ni premio.')
                     ->success()
                     ->send();
             });

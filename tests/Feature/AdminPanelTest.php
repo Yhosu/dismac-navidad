@@ -622,5 +622,208 @@ class AdminPanelTest extends TestCase
         $this->assertEquals('Anulado por error de entrega', $deliveredForm->fresh()->invalidation_reason);
         $this->assertEquals(5, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize->id)->value('stock'));
     }
+
+    public function test_only_admin_can_reset_non_eco_delivery_keeping_sphere_and_restoring_stock(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin']);
+
+        $branch = \App\Models\Branch::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'name' => 'Sucursal Reset Entrega',
+            'city' => 'Santa Cruz',
+            'channel' => 'RETAIL',
+        ]);
+
+        $prize = \App\Models\Prize::create(['name' => 'Premio 100 Bs', 'amount' => 100, 'active' => true]);
+        \App\Models\PrizeStockHistory::create([
+            'prize_id' => $prize->id,
+            'branch_id' => $branch->id,
+            'quantity' => 5,
+            'type' => 'addition',
+        ]);
+
+        $retForm = \App\Models\Form::create([
+            'name' => 'Cliente Reset RET',
+            'ci_number' => '66554433',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'RET',
+            'status' => 'delivered',
+            'sphere_color' => 'Plateada',
+            'sphere_tier' => 'T2',
+            'branch_id' => $branch->id,
+            'prize_id' => $prize->id,
+            'user_id' => $admin->id,
+            'is_scratched' => true,
+            'type' => 'dismac',
+        ]);
+        \App\Models\PrizeStockHistory::create([
+            'prize_id' => $prize->id,
+            'branch_id' => $branch->id,
+            'quantity' => -1,
+            'type' => 'subtraction',
+            'form_id' => $retForm->id,
+        ]);
+
+        $ecoForm = \App\Models\Form::create([
+            'name' => 'Cliente Reset ECO',
+            'ci_number' => '66554434',
+            'city' => 'Santa Cruz',
+            'business_unit' => 'ECO',
+            'status' => 'delivered',
+            'sphere_color' => 'Roja',
+            'sphere_tier' => 'T1',
+            'branch_id' => $branch->id,
+            'prize_id' => $prize->id,
+            'type' => 'dismac',
+        ]);
+
+        // Subadmin no ve reset_delivery
+        \Livewire\Livewire::actingAs($subadmin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionHidden('reset_delivery', $retForm);
+
+        // Admin no lo ve en ECO, sí lo ve en RET y al ejecutarlo resetea entrega conservando esfera y reponiendo stock
+        \Livewire\Livewire::actingAs($admin)
+            ->test(\App\Filament\Resources\FormResource\Pages\ManageForms::class)
+            ->assertTableActionHidden('reset_delivery', $ecoForm)
+            ->assertTableActionVisible('reset_delivery', $retForm)
+            ->callTableAction('reset_delivery', $retForm)
+            ->assertHasNoTableActionErrors();
+
+        $fresh = $retForm->fresh();
+        $this->assertEquals('registered', $fresh->status);
+        $this->assertNull($fresh->prize_id);
+        $this->assertNull($fresh->branch_id);
+        $this->assertNull($fresh->user_id);
+        $this->assertFalse((bool) $fresh->is_scratched);
+        $this->assertEquals('Plateada', $fresh->sphere_color);
+        $this->assertEquals('T2', $fresh->sphere_tier);
+        $this->assertEquals(5, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize->id)->value('stock'));
+        $this->assertDatabaseMissing('prize_stock_history', ['form_id' => $retForm->id]);
+    }
+
+    public function test_only_admin_can_access_log_viewer_and_search_logs(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin']);
+
+        $this->actingAs($subadmin)->get('/admin/log-viewer')->assertForbidden();
+        $this->actingAs($admin)->get('/admin/log-viewer')->assertOk();
+
+        $testLogName = 'test_grep_'.uniqid().'.log';
+        $testLogPath = storage_path('logs'.DIRECTORY_SEPARATOR.$testLogName);
+        file_put_contents($testLogPath, "[2026-12-19 10:00:00] production.INFO: otra linea\n[2026-12-19 10:05:00] production.INFO: data {\"control_code\":\"9988776\"}\n");
+
+        try {
+            \Livewire\Livewire::actingAs($admin)
+                ->test(\App\Filament\Pages\LogViewer::class)
+                ->set('selectedFile', $testLogName)
+                ->set('query', '9988776')
+                ->call('search')
+                ->assertSet('totalMatched', 1)
+                ->assertSee('9988776');
+        } finally {
+            @unlink($testLogPath);
+        }
+    }
+
+    public function test_only_admin_can_access_manual_register_participant_and_submit_json(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin']);
+
+        $this->actingAs($subadmin)->get('/admin/manual-register-participant')->assertForbidden();
+        $this->actingAs($admin)->get('/admin/manual-register-participant')->assertOk();
+
+        $logLine = '[2026-12-19 10:00:00] production.INFO: data '.json_encode([
+            'data' => [
+                'name' => 'PRUEBA MANUAL JSON',
+                'cellphone' => '70011223',
+                'ci_number' => '99887711',
+                'city' => 'Santa Cruz',
+                'city_agency' => 'EL TROMPILLO #554',
+                'total_amount' => 2800,
+                'invoice_number' => 1209999,
+                'invoice_url' => 'https://siat.impuestos.gob.bo/consulta/QR?nit=1027967025&cuf=TEST&numero=1209999&t=1',
+                'sale_date' => '2026-12-19T10:00:00-04:00',
+                'document_type' => 'CI',
+                'business_unit' => 'RET',
+                'control_code' => 'TESTJSON9988',
+                'sale_type' => 'CONTADO',
+                'sale_items' => [
+                    [
+                        'code_brand' => 1,
+                        'name' => 'Producto Test JSON',
+                        'amount' => 2800,
+                        'quantity' => 1,
+                        'category' => 100,
+                    ],
+                ],
+            ],
+        ]);
+
+        \Livewire\Livewire::actingAs($admin)
+            ->test(\App\Filament\Pages\ManualRegisterParticipant::class)
+            ->set('jsonInput', $logLine)
+            ->call('submit')
+            ->assertSet('isSuccess', true);
+
+        $this->assertDatabaseHas('sales', ['control_code' => 'TESTJSON9988']);
+        $this->assertDatabaseHas('forms', [
+            'control_code' => 'TESTJSON9988',
+            'sphere_color' => 'Roja',
+            'sphere_tier' => 'T1',
+            'status' => 'registered',
+        ]);
+    }
+
+    public function test_only_admin_can_access_invoice_photo_extractor_and_register_json(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin']);
+
+        $this->actingAs($subadmin)->get('/admin/invoice-photo-extractor')->assertForbidden();
+        $this->actingAs($admin)->get('/admin/invoice-photo-extractor')->assertOk();
+
+        $json = json_encode([
+            'name' => 'PRUEBA FOTO FACTURA',
+            'cellphone' => '70044556',
+            'ci_number' => '99887722',
+            'city' => 'Santa Cruz',
+            'city_agency' => 'ALMACEN 101044',
+            'total_amount' => 3500,
+            'invoice_number' => 1208888,
+            'invoice_url' => 'https://siat.impuestos.gob.bo/consulta/QR?nit=1027967025&cuf=TEST2&numero=1208888&t=1',
+            'sale_date' => '2026-12-19T11:00:00-04:00',
+            'document_type' => 'CI',
+            'business_unit' => 'RET',
+            'control_code' => 'TESTFOTO9988',
+            'sale_type' => 'CONTADO',
+            'sale_items' => [
+                [
+                    'code_brand' => 0,
+                    'name' => 'Producto Factura Foto',
+                    'amount' => 3500,
+                    'quantity' => 1,
+                    'category' => 0,
+                ],
+            ],
+        ]);
+
+        \Livewire\Livewire::actingAs($admin)
+            ->test(\App\Filament\Pages\InvoicePhotoExtractor::class)
+            ->set('generatedJson', $json)
+            ->call('registerFromJson')
+            ->assertSet('isSuccess', true);
+
+        $this->assertDatabaseHas('sales', ['control_code' => 'TESTFOTO9988']);
+        $this->assertDatabaseHas('forms', [
+            'control_code' => 'TESTFOTO9988',
+            'sphere_color' => 'Plateada',
+            'sphere_tier' => 'T2',
+            'status' => 'registered',
+        ]);
+    }
 }
 
