@@ -164,7 +164,7 @@ class FormResource extends Resource
                 Textarea::make('invalidation_reason')
                     ->label('Razón de invalidación')
                     ->columnSpanFull()
-                    ->visible(fn (Model $record) => $record?->status === 'invalidated')
+                    ->visible(fn (?Model $record) => $record?->status === 'invalidated')
                     ->disabled(fn () => ! static::isSpecialUser()),
                 Textarea::make('observations')
                     ->label('Observaciones')
