@@ -117,7 +117,7 @@ class FormResource extends Resource
                     ->options([
                         'registered' => 'Registrado',
                         'pending' => 'Pendiente',
-                        'used' => 'Utilizado (ECO)',
+                        'used' => 'Pendiente de entrega (ECO)',
                         'invalidated' => 'Invalidado',
                         'delivered' => 'Entregado',
                     ])
@@ -248,7 +248,7 @@ class FormResource extends Resource
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         'registered' => 'Registrado',
                         'pending' => 'Pendiente',
-                        'used' => 'Utilizado (ECO)',
+                        'used' => 'Pendiente de entrega (ECO)',
                         'invalidated' => 'Invalidado',
                         'delivered' => 'Entregado',
                         default => ucfirst($state),
@@ -292,7 +292,18 @@ class FormResource extends Resource
                             ->icon('heroicon-m-building-storefront')
                             ->color('info')
                             ->visible(fn (?FormModel $record): bool => ! empty($record?->pickup_branch_id))
-                            ->formatStateUsing(fn ($state, ?FormModel $record) => $state ? "Sucursal Recojo (ECO): {$state}".($record?->pickupBranch?->city ? " ({$record->pickupBranch->city})" : '') : null),
+                            ->formatStateUsing(function ($state, ?FormModel $record) {
+                                if (! $state) {
+                                    return null;
+                                }
+                                $label = "Sucursal Recojo (ECO): {$state}".($record?->pickupBranch?->city ? " ({$record->pickupBranch->city})" : '');
+                                $user = auth()->user();
+                                if ($user && $user->isBranchAccount() && $record?->status === 'used' && $record->pickup_branch_id !== $user->branch_id) {
+                                    $label .= ' — ⚠️ Recojo en otra sucursal (pedir cambio a Admin)';
+                                }
+
+                                return $label;
+                            }),
                         Tables\Columns\TextColumn::make('business_unit')
                             ->label('Canal / UDN')
                             ->icon('heroicon-m-building-storefront')
@@ -363,7 +374,7 @@ class FormResource extends Resource
                     ->options([
                         'registered' => 'Registrado',
                         'pending' => 'Pendiente',
-                        'used' => 'Utilizado (ECO)',
+                        'used' => 'Pendiente de entrega (ECO)',
                         'invalidated' => 'Invalidado',
                         'delivered' => 'Entregado',
                     ]),
@@ -587,9 +598,10 @@ class FormResource extends Resource
                     })
                     ->action(function (array $data, FormModel $record) {
                         if (static::hasDeliveredPrizeToday($record->ci_number, $record->id)) {
+                            $detail = static::getDeliveredPrizeTodayDetails($record->ci_number, $record->id);
                             Notification::make()
                                 ->title('Límite diario de entrega alcanzado')
-                                ->body("El cliente con CI {$record->ci_number} ya recibió 1 premio el día de hoy. Solo se puede entregar 1 premio por día por cédula de identidad; podrá reclamar otro a partir de mañana.")
+                                ->body("El cliente con CI {$record->ci_number} ya recibió 1 premio hoy{$detail}. Solo se puede entregar 1 premio por día por cédula de identidad.")
                                 ->danger()
                                 ->send();
 
@@ -660,6 +672,10 @@ class FormResource extends Resource
                         $sphereLabel = $record->sphere_color
                             ? "Esfera {$record->sphere_color}".($record->sphere_tier ? " ({$record->sphere_tier})" : '')
                             : 'Sin esfera definida';
+                        $purchaseDate = $record->sale?->sale_date
+                            ? \Illuminate\Support\Carbon::parse($record->sale->sale_date)->format('d/m/Y H:i')
+                            : ($record->created_at ? \Illuminate\Support\Carbon::parse($record->created_at)->format('d/m/Y H:i') : '-');
+                        $agencyLabel = $record->sale?->city_agency ?: ($record->city ?: '-');
 
                         return [
                             Placeholder::make('info_pos')
@@ -669,7 +685,8 @@ class FormResource extends Resource
                                         <h4 style='margin: 0 0 6px 0; font-weight: bold; color: #1e40af;'>🔮 {$sphereLabel}</h4>
                                         <p style='margin: 0 0 4px 0; color: #374151;'><b>👤 Cliente:</b> {$record->name} (CI: {$record->ci_number})</p>
                                         <p style='margin: 0 0 4px 0; color: #374151;'><b>🔢 Cód. Control:</b> ".($record->control_code ?: '-')."</p>
-                                        <p style='margin: 0; color: #374151;'><b>🏪 Canal:</b> ".($record->business_unit ?: '-')."</p>
+                                        <p style='margin: 0 0 4px 0; color: #374151;'><b>📅 Fecha Compra:</b> {$purchaseDate}</p>
+                                        <p style='margin: 0; color: #374151;'><b>🏪 Canal / Agencia:</b> ".($record->business_unit ?: '-')." — {$agencyLabel}</p>
                                     </div>
                                 ")),
                             Placeholder::make('invoice_preview')
@@ -694,7 +711,7 @@ class FormResource extends Resource
                                     return static::eligiblePrizeOptions($record, $branchId);
                                 })
                                 ->required()
-                                ->searchable(),
+                                ->native(true),
                             Textarea::make('observations')
                                 ->label('Observaciones (Opcional)')
                                 ->placeholder('Ej: Premio entregado físicamente en caja / punto de canje')
@@ -750,7 +767,8 @@ class FormResource extends Resource
                                 }
 
                                 if (static::hasDeliveredPrizeToday($freshRecord->ci_number, $freshRecord->id)) {
-                                    throw new \RuntimeException("El cliente con CI {$freshRecord->ci_number} ya recibió 1 premio el día de hoy. Solo se puede entregar 1 premio por día por cédula de identidad; podrá reclamar otro a partir de mañana.");
+                                    $detail = static::getDeliveredPrizeTodayDetails($freshRecord->ci_number, $freshRecord->id);
+                                    throw new \RuntimeException("El cliente con CI {$freshRecord->ci_number} ya recibió 1 premio hoy{$detail}. Solo se puede entregar 1 premio por día por cédula de identidad.");
                                 }
 
                                 $user = auth()->user();
@@ -852,9 +870,10 @@ class FormResource extends Resource
                     ->modalSubmitActionLabel('Sí, marcar como entregado')
                     ->action(function (array $data, FormModel $record) {
                         if (static::hasDeliveredPrizeToday($record->ci_number, $record->id)) {
+                            $detail = static::getDeliveredPrizeTodayDetails($record->ci_number, $record->id);
                             Notification::make()
                                 ->title('Límite diario de entrega alcanzado')
-                                ->body("El cliente con CI {$record->ci_number} ya recibió 1 premio el día de hoy. Solo se puede entregar 1 premio por día por cédula de identidad; podrá reclamar otro a partir de mañana.")
+                                ->body("El cliente con CI {$record->ci_number} ya recibió 1 premio hoy{$detail}. Solo se puede entregar 1 premio por día por cédula de identidad.")
                                 ->danger()
                                 ->send();
 
@@ -1072,7 +1091,7 @@ class FormResource extends Resource
                         ->label('Nuevo Premio (disponible para esta esfera)')
                         ->options(fn () => $branchId ? static::eligiblePrizeOptions($record, $branchId, $record->prize_id) : [])
                         ->required()
-                        ->searchable(),
+                        ->native(true),
                     Textarea::make('observations')
                         ->label('Motivo del cambio (Opcional)')
                         ->placeholder('Ej: Cambio autorizado por administración')
@@ -1457,6 +1476,39 @@ class FormResource extends Resource
             ->where('status', 'delivered')
             ->whereDate('updated_at', \Illuminate\Support\Carbon::today())
             ->exists();
+    }
+
+    public static function getDeliveredPrizeTodayDetails(?string $ciNumber, ?string $excludeFormId = null): string
+    {
+        $ci = trim((string) $ciNumber);
+        if ($ci === '' || preg_match('/^0+$/', $ci)) {
+            return '';
+        }
+
+        $previous = FormModel::query()
+            ->with(['branch', 'pickupBranch'])
+            ->where('ci_number', $ci)
+            ->when($excludeFormId, fn (Builder $q) => $q->where('id', '!=', $excludeFormId))
+            ->where('status', 'delivered')
+            ->whereDate('updated_at', \Illuminate\Support\Carbon::today())
+            ->latest('updated_at')
+            ->first();
+
+        if (! $previous) {
+            return '';
+        }
+
+        $branchName = $previous->pickupBranch?->name ?: ($previous->branch?->name ?: 'otra sucursal');
+        $time = $previous->updated_at ? $previous->updated_at->format('H:i') : '';
+        $code = $previous->control_code ? "Cód. Control: {$previous->control_code}" : '';
+
+        $parts = array_filter([
+            $time ? "a las {$time}" : null,
+            "en {$branchName}",
+            $code ? "({$code})" : null,
+        ]);
+
+        return $parts ? ' '.implode(' ', $parts) : '';
     }
 
     public static function cityAliasesFor(?string $city): array
