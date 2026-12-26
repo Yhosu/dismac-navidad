@@ -1014,17 +1014,22 @@ class FormResource extends Resource
 
     public static function eligiblePrizeOptions(FormModel $record, string $branchId, ?string $excludePrizeId = null): array
     {
+        $allow50InT2ForCristobal = Branch::where('id', $branchId)
+            ->where('name', 'like', '%Cristóbal de Mendoza%')
+            ->exists();
+
         $query = PrizeBranch::with('prize')
             ->where('branch_id', $branchId)
             ->where('stock', '>', 0)
             ->when($excludePrizeId, fn (Builder $q) => $q->where('prize_id', '!=', $excludePrizeId))
-            ->whereHas('prize', function ($q) use ($record) {
+            ->whereHas('prize', function ($q) use ($record, $allow50InT2ForCristobal) {
                 $q->where('active', 1)
-                    ->where(function ($sq) use ($record) {
+                    ->where(function ($sq) use ($record, $allow50InT2ForCristobal) {
                         if ($record->sphere_tier === 'T1' || $record->sphere_color === 'Roja') {
                             $sq->whereIn('amount', [50, 100])->orWhere('amount', 0);
                         } elseif ($record->sphere_tier === 'T2' || $record->sphere_color === 'Plateada') {
-                            $sq->whereIn('amount', [100, 200, 500])->orWhere('amount', 0);
+                            $amounts = $allow50InT2ForCristobal ? [50, 100, 200, 500] : [100, 200, 500];
+                            $sq->whereIn('amount', $amounts)->orWhere('amount', 0);
                         } elseif ($record->sphere_tier === 'T3' || $record->sphere_color === 'Dorada') {
                             $sq->whereBetween('amount', [200, 10000])->orWhere('amount', 0);
                         } else {
