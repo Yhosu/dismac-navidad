@@ -825,5 +825,123 @@ class AdminPanelTest extends TestCase
             'status' => 'registered',
         ]);
     }
+
+    public function test_only_nataly_can_access_sheet_reconciliation_and_match_records(): void
+    {
+        $branch = \App\Models\Branch::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'name' => 'Sucursal Nataly Test',
+            'city' => 'Santa Cruz',
+            'channel' => 'RETAIL',
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $subadmin = User::factory()->create(['role' => 'subadmin', 'branch_id' => $branch->id]);
+        $nataly = User::factory()->create([
+            'email' => 'montenegropenanataly@gmail.com',
+            'role' => 'subadmin',
+            'branch_id' => $branch->id,
+        ]);
+
+        // Solo Nataly puede acceder (ni admin ni otro subadmin)
+        $this->actingAs($admin)->get('/admin/sheet-reconciliation')->assertForbidden();
+        $this->actingAs($subadmin)->get('/admin/sheet-reconciliation')->assertForbidden();
+        $this->actingAs($nataly)->get('/admin/sheet-reconciliation')->assertOk();
+
+        $prize100 = \App\Models\Prize::create(['name' => 'Premio 100 Bs', 'amount' => 100, 'active' => true]);
+        \App\Models\PrizeStockHistory::create([
+            'prize_id' => $prize100->id,
+            'branch_id' => $branch->id,
+            'quantity' => 10,
+            'type' => 'addition',
+        ]);
+
+        $participant = \App\Models\Participant::create([
+            'name' => 'Cliente Hoja',
+            'ci_number' => '5856490',
+            'cellphone' => '70000001',
+            'city' => 'Santa Cruz',
+            'document_type' => 'CI',
+            'date' => '2026-12-22',
+            'time' => '15:00:00',
+        ]);
+
+        $saleDelivered = \App\Models\Sale::create([
+            'participant_id' => $participant->id,
+            'name' => 'Cliente Hoja 1',
+            'city_agency' => 'TEST',
+            'sale_date' => '2026-12-22T15:00:00-04:00',
+            'control_code' => 'HOJA-CTRL-1',
+            'business_unit' => 'RET',
+            'quantity_items' => 1,
+            'total_amount' => 3200,
+            'invoice_number' => 4721019,
+            'sale_type' => 'CONTADO',
+        ]);
+
+        \App\Models\Form::create([
+            'participant_id' => $participant->id,
+            'sale_id' => $saleDelivered->id,
+            'name' => 'Cliente Hoja 1',
+            'ci_number' => '5856490',
+            'city' => 'Santa Cruz',
+            'control_code' => 'HOJA-CTRL-1',
+            'business_unit' => 'RET',
+            'sphere_color' => 'Plateada',
+            'sphere_tier' => 'T2',
+            'status' => 'delivered',
+            'branch_id' => $branch->id,
+            'prize_id' => $prize100->id,
+            'type' => 'dismac',
+        ]);
+
+        $salePending = \App\Models\Sale::create([
+            'participant_id' => $participant->id,
+            'name' => 'Cliente Hoja 2',
+            'city_agency' => 'TEST',
+            'sale_date' => '2026-12-22T16:00:00-04:00',
+            'control_code' => 'HOJA-CTRL-2',
+            'business_unit' => 'RET',
+            'quantity_items' => 1,
+            'total_amount' => 3200,
+            'invoice_number' => 1614372,
+            'sale_type' => 'CONTADO',
+        ]);
+
+        $pendingForm = \App\Models\Form::create([
+            'participant_id' => $participant->id,
+            'sale_id' => $salePending->id,
+            'name' => 'Cliente Hoja 2',
+            'ci_number' => '1108847',
+            'city' => 'Santa Cruz',
+            'control_code' => 'HOJA-CTRL-2',
+            'business_unit' => 'RET',
+            'sphere_color' => 'Plateada',
+            'sphere_tier' => 'T2',
+            'status' => 'registered',
+            'type' => 'dismac',
+        ]);
+
+        $component = \Livewire\Livewire::actingAs($nataly)
+            ->test(\App\Filament\Pages\SheetReconciliation::class)
+            ->call('setExtractedData', '2026-12-22', [
+                ['invoice_number' => '4721019', 'ci_number' => '5856490', 'sphere_color' => 'Plateada', 'prize_label' => '100 Bs'],
+                ['invoice_number' => '1614372', 'ci_number' => '1108847', 'sphere_color' => 'Plateada', 'prize_label' => '100 Bs'],
+                ['invoice_number' => '9999999', 'ci_number' => '9999999', 'sphere_color' => 'Dorada', 'prize_label' => '500 Bs'],
+            ])
+            ->call('verifyCurrentSheet')
+            ->assertSet('lastSheetSummary.delivered', 1)
+            ->assertSet('lastSheetSummary.pending_delivery', 1)
+            ->assertSet('lastSheetSummary.not_found', 1);
+
+        $sheetId = $component->get('lastSheetSummary.id');
+        $component->call('completePendingForm', $sheetId, 1);
+
+        $freshPending = $pendingForm->fresh();
+        $this->assertEquals('delivered', $freshPending->status);
+        $this->assertEquals($prize100->id, $freshPending->prize_id);
+        $this->assertEquals($branch->id, $freshPending->branch_id);
+        $this->assertEquals(9, \App\Models\PrizeBranch::where('branch_id', $branch->id)->where('prize_id', $prize100->id)->value('stock'));
+    }
 }
 
