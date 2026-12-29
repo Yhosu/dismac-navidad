@@ -42,6 +42,8 @@ class SheetReconciliation extends Page
 
     public ?array $lastSheetSummary = null;
 
+    public string $activeDateTab = '';
+
     public $photo = null;
 
     public function hasGeminiKey(): bool
@@ -116,30 +118,56 @@ Devuelve ÚNICAMENTE un JSON válido con esta estructura exacta:
 {"activation_date":"2026-12-22","rows":[{"invoice_number":"4721019","ci_number":"5856490","sphere_color":"Plateada","prize_label":"100 Bs"}]}
 PROMPT;
 
-        $response = Http::timeout(45)
-            ->post("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={$apiKey}", [
-                'contents' => [
-                    [
-                        'parts' => [
-                            ['text' => $prompt],
-                            [
-                                'inline_data' => [
-                                    'mime_type' => $mimeType,
-                                    'data' => $base64,
-                                ],
+        $models = [
+            'gemini-3.5-flash-lite',
+            'gemini-3-flash-preview',
+            'gemini-3.5-flash',
+            'gemini-3.1-flash-lite',
+            'gemini-flash-lite-latest',
+        ];
+        $payload = [
+            'contents' => [
+                [
+                    'parts' => [
+                        ['text' => $prompt],
+                        [
+                            'inline_data' => [
+                                'mime_type' => $mimeType,
+                                'data' => $base64,
                             ],
                         ],
                     ],
                 ],
-                'generationConfig' => [
-                    'temperature' => 0.1,
-                    'responseMimeType' => 'application/json',
-                ],
-            ]);
+            ],
+            'generationConfig' => [
+                'temperature' => 0.1,
+                'responseMimeType' => 'application/json',
+            ],
+        ];
 
-        if (! $response->successful()) {
-            $errMsg = $response->json('error.message') ?? $response->body();
-            throw new \RuntimeException('Gemini API error: '.$errMsg);
+        $response = null;
+        $lastErr = 'Error desconocido al consultar Gemini.';
+
+        foreach ($models as $model) {
+            for ($attempt = 0; $attempt < 2; $attempt++) {
+                $response = Http::timeout(45)
+                    ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}", $payload);
+
+                if ($response->successful()) {
+                    break 2;
+                }
+
+                $lastErr = $response->json('error.message') ?? $response->body();
+                if (! in_array($response->status(), [429, 500, 502, 503, 504], true)) {
+                    break;
+                }
+
+                usleep(700000);
+            }
+        }
+
+        if (! $response || ! $response->successful()) {
+            throw new \RuntimeException('Gemini API error: '.$lastErr);
         }
 
         $text = (string) ($response->json('candidates.0.content.parts.0.text') ?? '');
@@ -177,6 +205,15 @@ PROMPT;
     protected function loadCachedSheets(): void
     {
         $this->cachedSheets = Cache::get($this->cacheKey(), []);
+        if ($this->activeDateTab === '' && ! empty($this->cachedSheets)) {
+            $groups = $this->getCachedGroupedByDate();
+            $this->activeDateTab = $groups[0]['activation_date'] ?? '';
+        }
+    }
+
+    public function selectDateTab(string $date): void
+    {
+        $this->activeDateTab = $date;
     }
 
     protected function saveCachedSheets(): void
@@ -291,6 +328,7 @@ PROMPT;
         ];
 
         $this->lastSheetSummary = $sheetEntry;
+        $this->activeDateTab = $sheetEntry['activation_date'];
         array_unshift($this->cachedSheets, $sheetEntry);
         $this->saveCachedSheets();
 
@@ -319,7 +357,7 @@ PROMPT;
         // 1. Prioridad directa: match por número de factura
         if ($invoice !== '') {
             $form = FormModel::query()
-                ->with(['sale', 'prize', 'branch'])
+                ->with(['sale', 'prize', 'branch', 'pickupBranch', 'user.branch'])
                 ->whereHas('sale', fn ($q) => $q->where('invoice_number', $invoice))
                 ->when($ci !== '', fn ($q) => $q->orderByRaw('CASE WHEN ci_number = ? THEN 0 ELSE 1 END', [$ci]))
                 ->latest('created_at')
@@ -329,43 +367,52 @@ PROMPT;
         // 2. Fallback: match por CI si no se encontró por factura
         if (! $form && $ci !== '') {
             $form = FormModel::query()
-                ->with(['sale', 'prize', 'branch'])
+                ->with(['sale', 'prize', 'branch', 'pickupBranch', 'user.branch'])
                 ->where('ci_number', $ci)
                 ->latest('created_at')
                 ->first();
         }
 
         if (! $form) {
+            $saleControlCode = $invoice !== ''
+                ? \App\Models\Sale::where('invoice_number', $invoice)->latest('created_at')->value('control_code')
+                : null;
+
             $row['match_status'] = 'not_found';
             $row['match_message'] = 'No existe en el sistema';
             $row['form_id'] = null;
+            $row['control_code'] = $saleControlCode ?: null;
 
             return $row;
         }
 
+        $effectiveBranchId = $form->pickup_branch_id
+            ?: ($form->user?->branch_id ?: $form->branch_id);
+        $effectiveBranchName = $form->pickupBranch?->name
+            ?: ($form->user?->branch?->name ?: ($form->branch?->name ?: 'Sucursal desconocida'));
+
         $row['form_id'] = $form->id;
         $row['current_db_status'] = $form->status;
         $row['current_db_prize'] = $form->prize?->name;
-        $row['current_db_branch'] = $form->branch?->name;
+        $row['current_db_branch'] = $effectiveBranchName;
         $row['current_db_updated_at'] = $form->updated_at?->format('d/m/Y H:i');
         $row['client_name'] = $form->name;
-        $row['control_code'] = $form->control_code;
+        $row['control_code'] = $form->control_code ?: $form->sale?->control_code;
 
         $user = auth()->user();
         $userBranchId = $user?->branch_id;
         $isOtherBranch = $form->status === 'delivered'
             && (
-                ($userBranchId && $form->branch_id && $form->branch_id !== $userBranchId)
+                ($userBranchId && $effectiveBranchId && $effectiveBranchId !== $userBranchId)
                 || ($form->user_id && $user && (string) $form->user_id !== (string) $user->id && ! $userBranchId)
             );
 
         if ($form->status === 'delivered') {
             $row['match_status'] = $isOtherBranch ? 'delivered_other_branch' : 'delivered';
-            $branchText = $form->branch?->name ?: 'Sucursal desconocida';
             $prizeText = $form->prize?->name ? " ({$form->prize->name})" : '';
             $row['match_message'] = $isOtherBranch
-                ? "Entregado en otra sucursal: {$branchText}{$prizeText}"
-                : "Entregado en {$branchText}{$prizeText}";
+                ? "Entregado en otra sucursal: {$effectiveBranchName}{$prizeText}"
+                : "Entregado en {$effectiveBranchName}{$prizeText}";
         } else {
             $row['match_status'] = 'pending_delivery';
             $row['match_message'] = "NO entregado aún (estado: {$form->status})";

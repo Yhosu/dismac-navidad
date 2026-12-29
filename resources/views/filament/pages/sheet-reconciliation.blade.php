@@ -1,82 +1,119 @@
 <x-filament-panels::page>
     <style>
-        .sr-wrap { display: flex; flex-direction: column; gap: 1.5rem; }
+        .sr-wrap { display: flex; flex-direction: column; gap: 0.75rem; max-width: 100%; overflow-x: hidden; }
         .sr-card {
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 100%;
+            overflow: hidden;
             background: #18181b;
             border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 0.75rem;
-            padding: 1.25rem 1.5rem;
+            border-radius: 0.65rem;
+            padding: 0.75rem 0.85rem;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        }
+        @media (min-width: 640px) {
+            .sr-wrap { gap: 1rem; }
+            .sr-card { padding: 1rem 1.25rem; }
         }
         .sr-header {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
-            gap: 1rem;
-            margin-bottom: 1rem;
+            gap: 0.5rem;
+            margin-bottom: 0.65rem;
         }
-        .sr-title { font-size: 1rem; font-weight: 600; color: #f4f4f5; margin: 0; }
-        .sr-sub { font-size: 0.78rem; color: #a1a1aa; margin: 0.25rem 0 0 0; }
+        .sr-title { font-size: 0.86rem; font-weight: 600; color: #f4f4f5; margin: 0; }
+        .sr-sub { font-size: 0.7rem; color: #a1a1aa; margin: 0.15rem 0 0 0; line-height: 1.3; }
         .sr-date-pill {
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 0.5rem;
-            padding: 0.4rem 0.75rem;
-            font-size: 0.8rem;
+            border-radius: 0.4rem;
+            padding: 0.25rem 0.55rem;
+            font-size: 0.72rem;
             color: #e4e4e7;
         }
+        .sr-upload-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            box-sizing: border-box;
+            width: 100%;
+            padding: 0.55rem 0.85rem;
+            border-radius: 0.5rem;
+            background: rgba(226, 35, 25, 0.15);
+            border: 1px dashed rgba(226, 35, 25, 0.6);
+            color: #fca5a5;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
         .sr-status-box {
-            margin-top: 0.85rem;
+            margin-top: 0.6rem;
             background: rgba(59, 130, 246, 0.14);
             border: 1px solid rgba(59, 130, 246, 0.35);
             color: #bfdbfe;
-            border-radius: 0.5rem;
-            padding: 0.65rem 0.9rem;
-            font-size: 0.8rem;
+            border-radius: 0.45rem;
+            padding: 0.45rem 0.7rem;
+            font-size: 0.72rem;
         }
         .sr-summary-bar {
-            margin-top: 1rem;
+            margin-top: 0.7rem;
             background: rgba(255, 255, 255, 0.04);
             border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 0.5rem;
-            padding: 0.7rem 0.9rem;
-            font-size: 0.82rem;
+            border-radius: 0.45rem;
+            padding: 0.5rem 0.7rem;
+            font-size: 0.72rem;
             color: #e4e4e7;
         }
         .sr-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-        .sr-table-wrap { overflow-x: auto; margin-top: 0.5rem; }
-        .sr-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; text-align: left; }
-        .sr-table th {
-            padding: 0.65rem 0.75rem;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-            color: #a1a1aa;
-            font-weight: 600;
-            white-space: nowrap;
+        .sr-row-list { display: flex; flex-direction: column; gap: 0.45rem; }
+        .sr-row-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 0.5rem;
+            padding: 0.5rem 0.65rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
         }
-        .sr-table td {
-            padding: 0.65rem 0.75rem;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-            vertical-align: middle;
-            color: #e4e4e7;
+        .sr-row-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.4rem;
         }
+        .sr-row-fields {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.35rem;
+        }
+        .sr-row-fields .sr-field-prize { grid-column: span 2 / span 2; }
+        @media (min-width: 640px) {
+            .sr-row-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .sr-row-fields .sr-field-prize { grid-column: span 1 / span 1; }
+        }
+        .sr-field-label { display: block; font-size: 0.64rem; color: #a1a1aa; margin-bottom: 0.15rem; }
         .sr-input {
+            box-sizing: border-box;
+            width: 100%;
             background: #09090b;
             border: 1px solid rgba(255, 255, 255, 0.18);
-            border-radius: 0.4rem;
+            border-radius: 0.35rem;
             color: #f4f4f5;
-            padding: 0.38rem 0.6rem;
-            font-size: 0.8rem;
-            width: 8.5rem;
+            padding: 0.3rem 0.45rem;
+            font-size: 0.74rem;
         }
-        .sr-input-wide { width: 10.5rem; }
         .sr-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
         .sr-badge {
             display: inline-flex;
             align-items: center;
-            padding: 0.2rem 0.55rem;
+            padding: 0.12rem 0.45rem;
             border-radius: 9999px;
-            font-size: 0.72rem;
+            font-size: 0.66rem;
             font-weight: 600;
             white-space: nowrap;
         }
@@ -84,25 +121,23 @@
         .sr-badge-blue { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
         .sr-badge-amber { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
         .sr-badge-red { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
-        .sr-msg { margin-left: 0.45rem; font-size: 0.78rem; color: #cbd5e1; }
-        .sr-remove { background: transparent; border: none; color: #f87171; cursor: pointer; font-size: 0.9rem; padding: 0.2rem 0.4rem; }
-        .sr-empty { text-align: center; padding: 1.5rem; color: #71717a; }
+        .sr-msg { font-size: 0.7rem; color: #cbd5e1; line-height: 1.25; word-break: break-word; }
+        .sr-remove { background: transparent; border: none; color: #f87171; cursor: pointer; font-size: 0.9rem; padding: 0.15rem 0.35rem; }
+        .sr-empty { text-align: center; padding: 1.25rem; color: #71717a; font-size: 0.82rem; }
         .sr-tabs {
             display: flex;
-            gap: 0.5rem;
-            overflow-x: auto;
-            padding-bottom: 0.5rem;
-            margin-top: 0.75rem;
-            margin-bottom: 0.75rem;
-            -webkit-overflow-scrolling: touch;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-top: 0.5rem;
+            margin-bottom: 0.65rem;
         }
         .sr-tab {
             display: inline-flex;
             align-items: center;
-            gap: 0.45rem;
-            padding: 0.45rem 0.85rem;
+            gap: 0.35rem;
+            padding: 0.32rem 0.65rem;
             border-radius: 9999px;
-            font-size: 0.78rem;
+            font-size: 0.72rem;
             font-weight: 600;
             white-space: nowrap;
             cursor: pointer;
@@ -157,21 +192,27 @@
             </div>
 
             @if($this->hasGeminiKey())
-                <input type="file"
-                       accept="image/*"
-                       capture="environment"
-                       wire:model="photo"
-                       style="color: #d4d4d8; font-size: 0.85rem;" />
+                <label class="sr-upload-btn">
+                    <span>📷 Tomar o subir foto de la hoja</span>
+                    <input type="file"
+                           accept="image/*"
+                           capture="environment"
+                           wire:model="photo"
+                           style="display: none;" />
+                </label>
 
                 <div wire:loading wire:target="photo" class="sr-status-box">
                     Analizando imagen...
                 </div>
             @else
-                <input type="file"
-                       accept="image/*"
-                       capture="environment"
-                       x-on:change="handleFile($event)"
-                       style="color: #d4d4d8; font-size: 0.85rem;" />
+                <label class="sr-upload-btn">
+                    <span>📷 Tomar o subir foto de la hoja</span>
+                    <input type="file"
+                           accept="image/*"
+                           capture="environment"
+                           x-on:change="handleFile($event)"
+                           style="display: none;" />
+                </label>
 
                 <div x-show="statusText" class="sr-status-box">
                     <span x-text="statusText"></span>
@@ -190,58 +231,63 @@
                 </div>
             </div>
 
-            <div class="sr-table-wrap">
-                <table class="sr-table">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>N° Factura</th>
-                            <th>C.I.</th>
-                            <th>Premio hoja</th>
-                            <th>Resultado en Sistema</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($currentRows as $idx => $row)
-                            <tr>
-                                <td style="color: #71717a;">{{ $idx + 1 }}</td>
-                                <td>
-                                    <input type="text" wire:model="currentRows.{{ $idx }}.invoice_number" class="sr-input sr-mono" />
-                                </td>
-                                <td>
-                                    <input type="text" wire:model="currentRows.{{ $idx }}.ci_number" class="sr-input sr-mono" />
-                                </td>
-                                <td>
-                                    <input type="text" wire:model="currentRows.{{ $idx }}.prize_label" class="sr-input sr-input-wide" />
-                                </td>
-                                <td>
-                                    @if(($row['match_status'] ?? null) === 'delivered')
-                                        <span class="sr-badge sr-badge-green">Entregado</span>
-                                        <span class="sr-msg">{{ $row['match_message'] }}</span>
-                                    @elseif(($row['match_status'] ?? null) === 'delivered_other_branch')
-                                        <span class="sr-badge sr-badge-blue">Otra sucursal</span>
-                                        <span class="sr-msg">{{ $row['match_message'] }}</span>
-                                    @elseif(($row['match_status'] ?? null) === 'pending_delivery')
-                                        <span class="sr-badge sr-badge-amber">Sin entregar</span>
-                                        <span class="sr-msg">{{ $row['match_message'] }}</span>
-                                    @elseif(($row['match_status'] ?? null) === 'not_found')
-                                        <span class="sr-badge sr-badge-red">No encontrado</span>
-                                    @else
-                                        <span style="color: #71717a;">Pendiente</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <button type="button" wire:click="removeRow({{ $idx }})" class="sr-remove" title="Quitar fila">✕</button>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="sr-empty">Sube la foto de una hoja para ver el resultado automáticamente.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+            <div class="sr-row-list">
+                @forelse($currentRows as $idx => $row)
+                    <div class="sr-row-card" x-data="{ editing: false }" style="padding: 0.42rem 0.6rem; gap: 0.25rem;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; font-size: 0.74rem; color: #f4f4f5;">
+                                <span style="color: #71717a; font-weight: 700;">#{{ $idx + 1 }}</span>
+                                <strong class="sr-mono">{{ $row['invoice_number'] ?: '-' }}</strong>
+                                <span style="color: #52525b;">|</span>
+                                <span class="sr-mono" style="color: #d4d4d8;">CI {{ $row['ci_number'] ?: '-' }}</span>
+                                @if(($row['match_status'] ?? null) === 'delivered')
+                                    <span class="sr-badge sr-badge-green">Entregado</span>
+                                @elseif(($row['match_status'] ?? null) === 'delivered_other_branch')
+                                    <span class="sr-badge sr-badge-blue">Otra sucursal</span>
+                                @elseif(($row['match_status'] ?? null) === 'pending_delivery')
+                                    <span class="sr-badge sr-badge-amber">Sin entregar</span>
+                                @elseif(($row['match_status'] ?? null) === 'not_found')
+                                    <span class="sr-badge sr-badge-red">No encontrado</span>
+                                @endif
+                                @if(!empty($row['control_code']))
+                                    <span class="sr-mono" style="font-size: 0.66rem; color: #94a3b8;">Cód: {{ $row['control_code'] }}</span>
+                                @endif
+                            </div>
+
+                            <div style="display: flex; align-items: center; gap: 0.2rem;">
+                                <button type="button" x-on:click="editing = !editing" title="Editar fila"
+                                        style="background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 0.75rem; padding: 0.1rem 0.25rem;">✎</button>
+                                <button type="button" wire:click="removeRow({{ $idx }})" class="sr-remove" title="Quitar fila" style="font-size: 0.75rem; padding: 0.1rem 0.25rem;">✕</button>
+                            </div>
+                        </div>
+
+                        <div class="sr-msg" style="font-size: 0.68rem; color: #a1a1aa;">
+                            @if(!empty($row['sphere_color']) || !empty($row['prize_label']))
+                                <span style="color: #e4e4e7;">{{ trim(($row['sphere_color'] ?? '').' '.($row['prize_label'] ?? '')) }}</span>
+                            @endif
+                            @if(!empty($row['match_message']))
+                                <span> &middot; {{ $row['match_message'] }}</span>
+                            @endif
+                        </div>
+
+                        <div x-show="editing" x-cloak class="sr-row-fields" style="margin-top: 0.3rem;">
+                            <div>
+                                <label class="sr-field-label">N° Factura</label>
+                                <input type="text" wire:model="currentRows.{{ $idx }}.invoice_number" class="sr-input sr-mono" />
+                            </div>
+                            <div>
+                                <label class="sr-field-label">C.I.</label>
+                                <input type="text" wire:model="currentRows.{{ $idx }}.ci_number" class="sr-input sr-mono" />
+                            </div>
+                            <div class="sr-field-prize">
+                                <label class="sr-field-label">Premio hoja</label>
+                                <input type="text" wire:model="currentRows.{{ $idx }}.prize_label" class="sr-input" />
+                            </div>
+                        </div>
+                    </div>
+                @empty
+                    <div class="sr-empty">Sube la foto de una hoja para ver el resultado automáticamente.</div>
+                @endforelse
             </div>
 
             @if($lastSheetSummary)
@@ -294,13 +340,15 @@
 
             @if($stats['sheets'] > 0)
                 @php($dateGroups = $this->getCachedGroupedByDate())
-                <div x-data="{ activeTab: '{{ $dateGroups[0]['activation_date'] ?? '' }}' }">
-                    {{-- Tabs tipo badge por fecha (deslizables en celular) --}}
+                @php($selectedDate = collect($dateGroups)->contains('activation_date', $activeDateTab) ? $activeDateTab : ($dateGroups[0]['activation_date'] ?? ''))
+                <div wire:key="date-tabs-{{ md5(json_encode($dateGroups)) }}"
+                     x-data="{ activeTab: @js($selectedDate) }">
+                    {{-- Tabs tipo badge por fecha (cambio instantáneo 0ms en navegador, sin petición al server) --}}
                     <div class="sr-tabs">
                         @foreach($dateGroups as $dg)
                             <button type="button"
-                                    x-on:click="activeTab = '{{ $dg['activation_date'] }}'"
-                                    :class="activeTab === '{{ $dg['activation_date'] }}' ? 'sr-tab sr-tab-active' : 'sr-tab'">
+                                    x-on:click="activeTab = @js($dg['activation_date'])"
+                                    x-bind:class="activeTab === @js($dg['activation_date']) ? 'sr-tab sr-tab-active' : 'sr-tab'">
                                 <span>{{ $dg['formatted_date'] }}</span>
                                 <span class="sr-tab-count">{{ $dg['total'] }} reg.</span>
                                 @if(($dg['pending_delivery'] + $dg['not_found']) > 0)
@@ -314,8 +362,9 @@
 
                     {{-- Contenido solo de la fecha seleccionada --}}
                     @foreach($dateGroups as $dateGroup)
-                        <div x-show="activeTab === '{{ $dateGroup['activation_date'] }}'"
-                             style="border: 1px solid rgba(255,255,255,0.1); border-radius: 0.65rem; padding: 0.9rem 1rem; background: rgba(255,255,255,0.02);">
+                        <div x-show="activeTab === @js($dateGroup['activation_date'])"
+                             x-cloak
+                             style="border: 1px solid rgba(255,255,255,0.1); border-radius: 0.6rem; padding: 0.7rem 0.8rem; background: rgba(255,255,255,0.02);">
                             <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem;">
                                 <div style="font-size: 0.85rem; font-weight: 600; color: #f4f4f5;">
                                     {{ $dateGroup['formatted_date'] }} &middot; {{ $dateGroup['sheets_count'] }} hoja(s) &middot; {{ $dateGroup['total'] }} registro(s)
@@ -337,6 +386,9 @@
                                                     <strong class="sr-mono">Fact: {{ $r['invoice_number'] ?: '-' }}</strong>
                                                     <span style="color: #71717a;">|</span>
                                                     <span class="sr-mono">CI: {{ $r['ci_number'] ?: '-' }}</span>
+                                                    @if(!empty($r['control_code']))
+                                                        <span class="sr-mono" style="font-size: 0.7rem; color: #94a3b8;">| Cód: {{ $r['control_code'] }}</span>
+                                                    @endif
                                                     @if(($r['match_status'] ?? null) === 'pending_delivery')
                                                         <span class="sr-badge sr-badge-amber">Sin entregar ({{ $r['current_db_status'] }})</span>
                                                     @elseif(($r['match_status'] ?? null) === 'delivered_other_branch')
