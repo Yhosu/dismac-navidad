@@ -58,6 +58,13 @@ class DeliveredPrizeResource extends Resource
     {
         return $table
             ->columns([
+                Tables\Columns\TextColumn::make('control_code')
+                    ->label('Cód. Control')
+                    ->icon('heroicon-m-qr-code')
+                    ->fontFamily('mono')
+                    ->copyable()
+                    ->searchable()
+                    ->placeholder('-'),
                 Tables\Columns\TextColumn::make('name')
                     ->label('Cliente')
                     ->icon('heroicon-m-user')
@@ -103,13 +110,6 @@ class DeliveredPrizeResource extends Resource
                     }),
                 Panel::make([
                     Stack::make([
-                        Tables\Columns\TextColumn::make('control_code')
-                            ->label('Cód. Control')
-                            ->icon('heroicon-m-qr-code')
-                            ->fontFamily('mono')
-                            ->copyable()
-                            ->formatStateUsing(fn ($state) => "Cód. Control: ".($state ?: '-'))
-                            ->searchable(),
                         Tables\Columns\TextColumn::make('prize.amount')
                             ->label('Valor (Bs.)')
                             ->icon('heroicon-m-banknotes')

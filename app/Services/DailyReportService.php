@@ -102,6 +102,7 @@ class DailyReportService
                 default => ucfirst((string) $form->status),
             },
             'Fecha Entrega' => $form->updated_at?->format('Y-m-d H:i:s'),
+            'Regalo Dismac' => $form->observations ?? '',
         ];
     }
 
