@@ -90,6 +90,12 @@ class DeliveredPrizeResource extends Resource
                     ->badge()
                     ->color('success')
                     ->sortable(),
+                Tables\Columns\TextColumn::make('observations')
+                    ->label('Regalo Dismac')
+                    ->icon('heroicon-m-gift')
+                    ->searchable()
+                    ->wrap()
+                    ->placeholder('-'),
                 Tables\Columns\TextColumn::make('branch.name')
                     ->label('Sucursal')
                     ->sortable()
