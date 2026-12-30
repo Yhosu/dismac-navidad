@@ -231,7 +231,7 @@ class DeliveredPrizeResource extends Resource
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('success')
                     ->action(function ($livewire) {
-                        $records = $livewire->getFilteredTableQuery()->get();
+                        $records = $livewire->getFilteredSortedTableQuery()->get();
                         $reportService = app(\App\Services\DailyReportService::class);
                         $data = $records->map(fn (FormModel $item) => $reportService->formatFormRow($item));
 
