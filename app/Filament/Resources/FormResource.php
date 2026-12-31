@@ -1004,7 +1004,8 @@ class FormResource extends Resource
                             $amounts = $allow50InT2ForCristobal ? [50, 100, 200, 500] : [100, 200, 500];
                             $sq->whereIn('amount', $amounts)->orWhere('amount', 0);
                         } elseif ($record->sphere_tier === 'T3' || $record->sphere_color === 'Dorada') {
-                            $sq->whereBetween('amount', [200, 10000])->orWhere('amount', 0);
+                            // Incluye también premios de Plateada (100 Bs) en selector POS/Admin para Dorada
+                            $sq->whereBetween('amount', [100, 10000])->orWhere('amount', 0);
                         } else {
                             $sq->whereNotNull('amount');
                         }
