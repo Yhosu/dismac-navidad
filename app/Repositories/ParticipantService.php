@@ -614,6 +614,34 @@ class ParticipantService implements ParticipantServiceInteface
         return $weighted[0]['prize'] ?? null;
     }
 
+    public function hasEcommerceStockForForm(Form $form): bool
+    {
+        $branch = Branch::where('channel', 'ECOMMERCE')->first();
+        if (! $branch) {
+            return false;
+        }
+
+        if (! PrizeBranch::where('branch_id', $branch->id)->exists()) {
+            return true;
+        }
+
+        $sphere = $this->resolveSphereForForm($form);
+        $allowHighPrizes = (bool) config('services.dismac.eco_allow_high_prizes', false);
+
+        return PrizeBranch::where('branch_id', $branch->id)
+            ->where('stock', '>', 0)
+            ->whereHas('prize', function ($query) use ($sphere, $allowHighPrizes) {
+                $query->where('active', 1);
+                $this->applySpherePrizeFilter($query, $sphere);
+
+                if (! $allowHighPrizes) {
+                    $allowedEcoAmounts = ($sphere['tier'] ?? null) === 'T1' ? [0, 50, 100] : [0];
+                    $query->whereIn('amount', $allowedEcoAmounts);
+                }
+            })
+            ->exists();
+    }
+
     /**
      * Selecciona un premio aleatorio con stock disponible en el canal ECOMMERCE
      * y realiza el descuento automático, respetando los montos de premio permitidos según la esfera.
@@ -981,6 +1009,22 @@ class ParticipantService implements ParticipantServiceInteface
             ];
         }
 
+        if (strtoupper((string) $lastForm->business_unit) === 'ECO' && ! $this->hasEcommerceStockForForm($lastForm)) {
+            return [
+                'success' => false,
+                'status_code' => 400,
+                'message' => 'No hay stock disponible para Ecommerce en este momento.',
+                'errors' => ['Ya no hay premios disponibles en stock para Ecommerce.'],
+                'data' => [
+                    'last_form' => null,
+                    'registered_count' => 0,
+                    'registered_forms' => [],
+                    'used_count' => $formattedUsedForms->count(),
+                    'used_forms' => $formattedUsedForms,
+                ],
+            ];
+        }
+
         return [
             'success' => true,
             'status_code' => 200,
@@ -1209,7 +1253,10 @@ class ParticipantService implements ParticipantServiceInteface
         $sphereColor = $latestRegisteredForm?->sphere_color;
         $sphereTier = $latestRegisteredForm?->sphere_tier;
 
-        if ($totalAttempts > 0 && $sphereColor) {
+        if ($isEcommerce && $latestRegisteredForm && ! $this->hasEcommerceStockForForm($latestRegisteredForm)) {
+            $totalAttempts = 0;
+            $messagePromotion = 'No hay stock disponible para Ecommerce en este momento.';
+        } elseif ($totalAttempts > 0 && $sphereColor) {
             $messagePromotion = $isEcommerce
                 ? sprintf(
                     '¡FELICIDADES! Te toca una Esfera %s del ÁRBOL REGALÓN. Gracias a tu compra participas en la promoción navideña de Dismac. Abre tu esfera virtual y descubre tu premio.',
